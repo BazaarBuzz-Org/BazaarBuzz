@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BazaarBuzz</string>
+    <string name="app_tagline">Keep your business buzzing.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_planner">Planner</string>
+    <string name="nav_profile">Profile</string>
+    <string name="phase_one_notice">Foundation Mode — Local Preview</string>
+</resources>

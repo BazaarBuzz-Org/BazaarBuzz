@@ -1,0 +1,6 @@
+{
+  "name": "BazaarBuzz",
+  "description": "BazaarBuzz helps small and local businesses boost their online presence, plan content, and craft local marketing posts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
