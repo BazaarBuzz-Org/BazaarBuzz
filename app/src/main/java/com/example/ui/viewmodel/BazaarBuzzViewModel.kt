@@ -245,9 +245,13 @@ class BazaarBuzzViewModel(
 
     fun signOut(onSignedOut: () -> Unit) {
         viewModelScope.launch {
-            repository.signOut()
-            studioStatusFlow.value = StudioGenerationStatus.Idle
-            onSignedOut()
+            try {
+                repository.signOut()
+                studioStatusFlow.value = StudioGenerationStatus.Idle
+                onSignedOut()
+            } catch (e: Exception) {
+                showMessage("Sign-out failed: ${e.localizedMessage ?: "Please try again."}")
+            }
         }
     }
 

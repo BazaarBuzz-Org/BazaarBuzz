@@ -73,9 +73,8 @@ class FirebaseBazaarRepository(
     }
 
     private fun currentUserId(): String {
-        if (isGuestDemoMode) return "demo-owner"
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("User is not authenticated. Please sign in.")
+            ?: throw IllegalStateException("User is not authenticated. Operation requires an active Firebase session.")
     }
 
     override suspend fun signIn(email: String, password: String): Result<UserAccount> =
@@ -105,6 +104,9 @@ class FirebaseBazaarRepository(
                     isLocalPreviewMode = false
                 )
                 _userAccount.value = account
+
+                // Ensure user document exists (handles recovery from any prior partial registration failure)
+                ensureUserDocumentExists(user.uid, user.email ?: cleanEmail, account.fullName)
 
                 // Load user data from Firestore
                 loadBusinessProfile()
@@ -172,9 +174,33 @@ class FirebaseBazaarRepository(
                 "createdAt" to System.currentTimeMillis(),
                 "updatedAt" to System.currentTimeMillis()
             )
-            Tasks.await(
-                firestore.collection("users").document(user.uid).set(userData, SetOptions.merge())
-            )
+            try {
+                Tasks.await(
+                    firestore.collection("users").document(user.uid).set(userData, SetOptions.merge())
+                )
+            } catch (firestoreEx: Exception) {
+                Log.e(TAG, "Firestore user doc creation failed after Auth creation: ${firestoreEx.message}", firestoreEx)
+                // Attempt atomic rollback by deleting the orphaned Auth account
+                try {
+                    Tasks.await(user.delete())
+                    Log.i(TAG, "Successfully rolled back orphaned Auth account after Firestore initialization failure.")
+                    val friendly = if (firestoreEx is FirebaseNetworkException) {
+                        "Network error during account setup. Please check your internet connection and try registering again."
+                    } else {
+                        "Could not complete account setup. Please try registering again."
+                    }
+                    return@withContext Result.failure(Exception(friendly, firestoreEx))
+                } catch (delEx: Exception) {
+                    Log.w(TAG, "Could not delete orphaned Auth user: ${delEx.message}")
+                    // Rollback delete wasn't possible; account exists in Auth. Inform user they can sign in to resume setup.
+                    return@withContext Result.failure(
+                        Exception(
+                            "Account was created, but initial workspace setup encountered a network issue. Please sign in to resume setup.",
+                            firestoreEx
+                        )
+                    )
+                }
+            }
 
             // Write confirmed: update local state for clean new account
             _userAccount.value = account
@@ -243,6 +269,11 @@ class FirebaseBazaarRepository(
             isLocalPreviewMode = false
         )
         try {
+            ensureUserDocumentExists(
+                user.uid,
+                user.email ?: "",
+                _userAccount.value.fullName
+            )
             val profile = loadBusinessProfile()
             loadPosts()
             loadMetadata()
@@ -273,14 +304,38 @@ class FirebaseBazaarRepository(
                 auth.signOut()
             } catch (e: Exception) {
                 Log.e(TAG, "Sign-out error from FirebaseAuth: ${e.message}", e)
+                throw IllegalStateException("Failed to sign out from Firebase: ${e.localizedMessage ?: "Unknown error"}", e)
             }
         }
+        // ONLY clear in-memory state after FirebaseAuth sign-out actually succeeded
         isGuestDemoMode = false
         _userAccount.value = UserAccount(isSignedIn = false)
         _businessProfile.value = BusinessProfile(isOnboarded = false)
         _posts.value = emptyList()
         _acknowledgedRecommendations.value = emptySet()
         _preferences.value = AppPreferences()
+    }
+
+    private suspend fun ensureUserDocumentExists(uid: String, email: String, name: String) {
+        withContext(Dispatchers.IO) {
+            try {
+                val userRef = firestore.collection("users").document(uid)
+                val snapshot = Tasks.await(userRef.get())
+                if (!snapshot.exists()) {
+                    val initialData = hashMapOf<String, Any>(
+                        "uid" to uid,
+                        "fullName" to name,
+                        "email" to email,
+                        "createdAt" to System.currentTimeMillis(),
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                    Tasks.await(userRef.set(initialData, SetOptions.merge()))
+                    Log.i(TAG, "Self-healed missing Firestore user document for uid: $uid")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-critical: could not verify/self-heal user document: ${e.message}")
+            }
+        }
     }
 
     override suspend fun saveBusinessProfile(profile: BusinessProfile) {
