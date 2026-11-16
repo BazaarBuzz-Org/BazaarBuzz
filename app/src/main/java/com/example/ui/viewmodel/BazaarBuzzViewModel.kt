@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.BazaarRepository
+import com.example.data.FirebaseBazaarRepository
 import com.example.data.LocalBazaarRepository
 import com.example.domain.ContentTemplateComposer
 import com.example.domain.PresenceScoringEngine
@@ -78,7 +79,7 @@ data class BazaarUiState(
 }
 
 class BazaarBuzzViewModel(
-    private val repository: BazaarRepository = LocalBazaarRepository()
+    private val repository: BazaarRepository = FirebaseBazaarRepository()
 ) : ViewModel() {
 
     private val studioInputFlow = MutableStateFlow(ContentStudioInput())
@@ -187,12 +188,20 @@ class BazaarBuzzViewModel(
         )
     )
 
-    // --- Authentication (Local Preview for Phase 1) ---
+    // --- Authentication (Repository-owned Firebase Auth) ---
     fun signInLocal(email: String, password: String, onSuccess: (Boolean) -> Unit) {
         viewModelScope.launch {
-            repository.signInLocal(email = email.trim(), displayName = "")
-            val isOnboarded = uiState.value.businessProfile.isOnboarded
-            onSuccess(isOnboarded)
+            val result = repository.signIn(email, password)
+            result.fold(
+                onSuccess = { user ->
+                    showMessage("Welcome back, ${user.fullName}!")
+                    val isOnboarded = uiState.value.businessProfile.isOnboarded
+                    onSuccess(isOnboarded)
+                },
+                onFailure = { error ->
+                    showMessage(error.message ?: "Sign-in failed. Please check your credentials.")
+                }
+            )
         }
     }
 
@@ -202,29 +211,29 @@ class BazaarBuzzViewModel(
         password: String,
         onSuccess: () -> Unit
     ) {
-        val cleanName = fullName.trim()
-        val cleanEmail = email.trim()
-
-        FirebaseAuth.getInstance()
-            .createUserWithEmailAndPassword(cleanEmail, password)
-            .addOnCompleteListener { task ->
-
-                if (task.isSuccessful) {
-                    viewModelScope.launch {
-                        repository.registerLocal(
-                            fullName = cleanName,
-                            email = cleanEmail
-                        )
-                        showMessage("Account created successfully!")
-                        onSuccess()
-                    }
-                } else {
-                    val error = task.exception?.localizedMessage
-                        ?: "Registration failed. Please try again."
-
-                    showMessage(error)
+        viewModelScope.launch {
+            val result = repository.register(fullName, email, password)
+            result.fold(
+                onSuccess = {
+                    showMessage("Account created successfully!")
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    showMessage(error.message ?: "Registration failed. Please try again.")
                 }
+            )
+        }
+    }
+
+    fun restoreSession(onResult: (isLoggedIn: Boolean, isOnboarded: Boolean) -> Unit) {
+        viewModelScope.launch {
+            val profile = repository.syncAuthenticatedSession()
+            if (profile != null) {
+                onResult(true, profile.isOnboarded)
+            } else {
+                onResult(false, false)
             }
+        }
     }
 
     fun continueDemoSession(onSuccess: () -> Unit) {
@@ -237,6 +246,7 @@ class BazaarBuzzViewModel(
     fun signOut(onSignedOut: () -> Unit) {
         viewModelScope.launch {
             repository.signOut()
+            studioStatusFlow.value = StudioGenerationStatus.Idle
             onSignedOut()
         }
     }
@@ -244,9 +254,13 @@ class BazaarBuzzViewModel(
     // --- Business Onboarding ---
     fun saveBusinessProfile(profile: BusinessProfile, onSaved: () -> Unit) {
         viewModelScope.launch {
-            repository.saveBusinessProfile(profile)
-            showMessage("Business profile saved locally")
-            onSaved()
+            try {
+                repository.saveBusinessProfile(profile)
+                showMessage("Business profile saved successfully!")
+                onSaved()
+            } catch (e: Exception) {
+                showMessage("Could not save profile: ${e.localizedMessage ?: "Unknown error"}")
+            }
         }
     }
 
@@ -479,7 +493,7 @@ class BazaarBuzzViewModel(
         val Factory: ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return BazaarBuzzViewModel(LocalBazaarRepository()) as T
+                return BazaarBuzzViewModel(FirebaseBazaarRepository()) as T
             }
         }
     }

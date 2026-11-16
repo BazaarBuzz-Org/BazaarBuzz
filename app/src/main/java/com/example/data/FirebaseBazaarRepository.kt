@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.util.Log
 import com.example.model.AppPreferences
 import com.example.model.BazaarDate
 import com.example.model.BusinessCategory
@@ -11,7 +12,13 @@ import com.example.model.PostStatus
 import com.example.model.SocialPlatform
 import com.example.model.UserAccount
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.Dispatchers
@@ -22,10 +29,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
- * Production-ready Firebase repository for BazaarBuzz:
- * - Firebase Authentication session management
+ * Production Firebase repository for BazaarBuzz:
+ * - Firebase Authentication session management (real UIDs only; no synthetic fallbacks)
  * - Cloud Firestore persistence for User Account, Business Profile, and Posts
- * - Strict user isolation (users/{uid})
+ * - Strict user isolation under users/{uid}
+ * - Confirmed Firestore writes before in-memory state updates
  * - Isolated Demo Guest mode (Deccan Chai only when explicitly requested)
  */
 class FirebaseBazaarRepository(
@@ -52,7 +60,7 @@ class FirebaseBazaarRepository(
     private var isGuestDemoMode = false
 
     init {
-        // Check if an existing authenticated session is present
+        // Restore session if Firebase user already authenticated
         auth.currentUser?.let { user ->
             _userAccount.value = UserAccount(
                 id = user.uid,
@@ -67,85 +75,181 @@ class FirebaseBazaarRepository(
     private fun currentUserId(): String {
         if (isGuestDemoMode) return "demo-owner"
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("Please sign in before accessing business data.")
+            ?: throw IllegalStateException("User is not authenticated. Please sign in.")
     }
 
-    override suspend fun syncAuthenticatedSession(): BusinessProfile? {
-        val user = auth.currentUser ?: return null
-        isGuestDemoMode = false
-        _userAccount.value = UserAccount(
-            id = user.uid,
-            fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Business Owner",
-            email = user.email ?: "",
-            isSignedIn = true,
-            isLocalPreviewMode = false
-        )
-        return try {
-            val profile = loadBusinessProfile()
-            loadPosts()
-            loadMetadata()
-            profile
-        } catch (_: Exception) {
-            _businessProfile.value
+    override suspend fun signIn(email: String, password: String): Result<UserAccount> =
+        withContext(Dispatchers.IO) {
+            val cleanEmail = email.trim()
+            if (cleanEmail.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Email address cannot be empty."))
+            }
+            if (password.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Password cannot be empty."))
+            }
+
+            try {
+                val authResult = Tasks.await(auth.signInWithEmailAndPassword(cleanEmail, password))
+                val user = authResult.user
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("Sign-in succeeded but Firebase user profile is unavailable.")
+                    )
+
+                isGuestDemoMode = false
+                val account = UserAccount(
+                    id = user.uid,
+                    fullName = user.displayName
+                        ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+                    email = user.email ?: cleanEmail,
+                    isSignedIn = true,
+                    isLocalPreviewMode = false
+                )
+                _userAccount.value = account
+
+                // Load user data from Firestore
+                loadBusinessProfile()
+                loadPosts()
+                loadMetadata()
+
+                Result.success(account)
+            } catch (e: Exception) {
+                val message = mapAuthException(e)
+                Log.e(TAG, "Sign-in failed for $cleanEmail: $message", e)
+                Result.failure(Exception(message, e))
+            }
+        }
+
+    override suspend fun register(
+        fullName: String,
+        email: String,
+        password: String
+    ): Result<UserAccount> = withContext(Dispatchers.IO) {
+        val cleanName = fullName.trim()
+        val cleanEmail = email.trim()
+
+        if (cleanName.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Please enter your name."))
+        }
+        if (cleanEmail.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Please enter a valid email address."))
+        }
+        if (password.length < 6) {
+            return@withContext Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+
+        try {
+            val authResult = Tasks.await(auth.createUserWithEmailAndPassword(cleanEmail, password))
+            val user = authResult.user
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Registration succeeded but Firebase user profile is unavailable.")
+                )
+
+            isGuestDemoMode = false
+
+            // Update Firebase Auth display name
+            try {
+                val profileUpdates = UserProfileChangeRequest.Builder()
+                    .setDisplayName(cleanName)
+                    .build()
+                Tasks.await(user.updateProfile(profileUpdates))
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-critical: could not set Auth displayName: ${e.message}")
+            }
+
+            val account = UserAccount(
+                id = user.uid,
+                fullName = cleanName,
+                email = user.email ?: cleanEmail,
+                isSignedIn = true,
+                isLocalPreviewMode = false
+            )
+
+            // Write user document to Firestore and CONFIRM before updating local state
+            val userData = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "fullName" to cleanName,
+                "email" to cleanEmail,
+                "createdAt" to System.currentTimeMillis(),
+                "updatedAt" to System.currentTimeMillis()
+            )
+            Tasks.await(
+                firestore.collection("users").document(user.uid).set(userData, SetOptions.merge())
+            )
+
+            // Write confirmed: update local state for clean new account
+            _userAccount.value = account
+            _businessProfile.value = BusinessProfile(isOnboarded = false)
+            _posts.value = emptyList()
+            _acknowledgedRecommendations.value = emptySet()
+
+            Result.success(account)
+        } catch (e: Exception) {
+            val message = mapAuthException(e)
+            Log.e(TAG, "Registration failed for $cleanEmail: $message", e)
+            Result.failure(Exception(message, e))
         }
     }
 
     override suspend fun signInLocal(email: String, displayName: String) {
-        isGuestDemoMode = false
         val user = auth.currentUser
-        val uid = user?.uid ?: "user-${email.hashCode()}"
-        val resolvedName = displayName.ifBlank {
-            user?.displayName ?: email.substringBefore("@").replaceFirstChar { it.uppercase() }
-        }
-
-        _userAccount.value = UserAccount(
-            id = uid,
-            fullName = resolvedName,
-            email = user?.email ?: email,
-            isSignedIn = true,
-            isLocalPreviewMode = false
-        )
-
-        // Sync from Firestore
-        runCatching {
+        if (user != null) {
+            isGuestDemoMode = false
+            _userAccount.value = UserAccount(
+                id = user.uid,
+                fullName = displayName.ifBlank {
+                    user.displayName ?: user.email?.substringBefore("@") ?: "Business Owner"
+                },
+                email = user.email ?: email,
+                isSignedIn = true,
+                isLocalPreviewMode = false
+            )
             loadBusinessProfile()
             loadPosts()
             loadMetadata()
+        } else {
+            throw IllegalStateException("Cannot sign in locally without active Firebase credentials. Use signIn(email, password).")
         }
     }
 
     override suspend fun registerLocal(fullName: String, email: String) {
-        isGuestDemoMode = false
         val user = auth.currentUser
-        val uid = user?.uid ?: "user-${email.hashCode()}"
+        if (user != null) {
+            isGuestDemoMode = false
+            _userAccount.value = UserAccount(
+                id = user.uid,
+                fullName = fullName,
+                email = email,
+                isSignedIn = true,
+                isLocalPreviewMode = false
+            )
+            _businessProfile.value = BusinessProfile(isOnboarded = false)
+            _posts.value = emptyList()
+            _acknowledgedRecommendations.value = emptySet()
+        } else {
+            throw IllegalStateException("Cannot register locally without active Firebase credentials. Use register(fullName, email, password).")
+        }
+    }
 
+    override suspend fun syncAuthenticatedSession(): BusinessProfile? = withContext(Dispatchers.IO) {
+        val user = auth.currentUser ?: return@withContext null
+        isGuestDemoMode = false
         _userAccount.value = UserAccount(
-            id = uid,
-            fullName = fullName,
-            email = email,
+            id = user.uid,
+            fullName = user.displayName
+                ?: user.email?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
+                ?: "Business Owner",
+            email = user.email ?: "",
             isSignedIn = true,
             isLocalPreviewMode = false
         )
-
-        // New registration starts with clean, non-onboarded profile
-        _businessProfile.value = BusinessProfile(isOnboarded = false)
-        _posts.value = emptyList()
-        _acknowledgedRecommendations.value = emptySet()
-
-        // Create user document in Firestore
-        if (user != null) {
-            withContext(Dispatchers.IO) {
-                val userData = hashMapOf<String, Any>(
-                    "uid" to uid,
-                    "fullName" to fullName,
-                    "email" to email,
-                    "createdAt" to System.currentTimeMillis(),
-                    "updatedAt" to System.currentTimeMillis()
-                )
-                Tasks.await(
-                    firestore.collection("users").document(uid).set(userData, SetOptions.merge())
-                )
-            }
+        try {
+            val profile = loadBusinessProfile()
+            loadPosts()
+            loadMetadata()
+            profile
+        } catch (e: Exception) {
+            Log.e(TAG, "Error syncing authenticated session from Firestore: ${e.message}", e)
+            _businessProfile.value
         }
     }
 
@@ -167,13 +271,16 @@ class FirebaseBazaarRepository(
         if (!isGuestDemoMode) {
             try {
                 auth.signOut()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.e(TAG, "Sign-out error from FirebaseAuth: ${e.message}", e)
+            }
         }
         isGuestDemoMode = false
         _userAccount.value = UserAccount(isSignedIn = false)
         _businessProfile.value = BusinessProfile(isOnboarded = false)
         _posts.value = emptyList()
         _acknowledgedRecommendations.value = emptySet()
+        _preferences.value = AppPreferences()
     }
 
     override suspend fun saveBusinessProfile(profile: BusinessProfile) {
@@ -217,6 +324,7 @@ class FirebaseBazaarRepository(
             )
         }
 
+        // CONFIRMED: Update in-memory state after Firestore write completes
         _businessProfile.value = savedProfile
     }
 
@@ -297,8 +405,10 @@ class FirebaseBazaarRepository(
                 title = title,
                 caption = caption,
                 hashtags = hashtags,
-                platform = runCatching { SocialPlatform.valueOf(platformStr) }.getOrDefault(SocialPlatform.INSTAGRAM),
-                contentType = runCatching { ContentType.valueOf(contentTypeStr) }.getOrDefault(ContentType.PROMOTIONAL_POST),
+                platform = runCatching { SocialPlatform.valueOf(platformStr) }
+                    .getOrDefault(SocialPlatform.INSTAGRAM),
+                contentType = runCatching { ContentType.valueOf(contentTypeStr) }
+                    .getOrDefault(ContentType.PROMOTIONAL_POST),
                 scheduledDate = scheduledDate,
                 scheduledTime = scheduledTime,
                 status = runCatching { PostStatus.valueOf(statusStr) }.getOrDefault(PostStatus.DRAFT),
@@ -313,16 +423,17 @@ class FirebaseBazaarRepository(
     }
 
     override suspend fun addOrUpdatePost(post: MarketingPost) {
-        _posts.update { current ->
-            val index = current.indexOfFirst { it.id == post.id }
-            if (index >= 0) {
-                current.toMutableList().apply { set(index, post) }
-            } else {
-                listOf(post) + current
+        if (isGuestDemoMode) {
+            _posts.update { current ->
+                val index = current.indexOfFirst { it.id == post.id }
+                if (index >= 0) {
+                    current.toMutableList().apply { set(index, post) }
+                } else {
+                    listOf(post) + current
+                }
             }
+            return
         }
-
-        if (isGuestDemoMode) return
 
         val uid = currentUserId()
         val postMap = hashMapOf<String, Any?>(
@@ -351,12 +462,23 @@ class FirebaseBazaarRepository(
                     .set(postMap, SetOptions.merge())
             )
         }
+
+        // CONFIRMED: Update in-memory state after Firestore write completes
+        _posts.update { current ->
+            val index = current.indexOfFirst { it.id == post.id }
+            if (index >= 0) {
+                current.toMutableList().apply { set(index, post) }
+            } else {
+                listOf(post) + current
+            }
+        }
     }
 
     override suspend fun deletePost(postId: String) {
-        _posts.update { current -> current.filterNot { it.id == postId } }
-
-        if (isGuestDemoMode) return
+        if (isGuestDemoMode) {
+            _posts.update { current -> current.filterNot { it.id == postId } }
+            return
+        }
 
         val uid = currentUserId()
         withContext(Dispatchers.IO) {
@@ -368,6 +490,9 @@ class FirebaseBazaarRepository(
                     .delete()
             )
         }
+
+        // CONFIRMED: Update in-memory state after Firestore write completes
+        _posts.update { current -> current.filterNot { it.id == postId } }
     }
 
     override suspend fun toggleRecommendationAcknowledged(recommendationId: String) {
@@ -376,68 +501,75 @@ class FirebaseBazaarRepository(
         } else {
             _acknowledgedRecommendations.value + recommendationId
         }
-        _acknowledgedRecommendations.value = nextSet
 
-        if (isGuestDemoMode) return
-
-        runCatching {
-            val uid = currentUserId()
-            withContext(Dispatchers.IO) {
-                Tasks.await(
-                    firestore.collection("users")
-                        .document(uid)
-                        .collection("metadata")
-                        .document("recommendations")
-                        .set(
-                            mapOf("acknowledgedIds" to nextSet.toList()),
-                            SetOptions.merge()
-                        )
-                )
-            }
+        if (isGuestDemoMode) {
+            _acknowledgedRecommendations.value = nextSet
+            return
         }
+
+        val uid = currentUserId()
+        withContext(Dispatchers.IO) {
+            Tasks.await(
+                firestore.collection("users")
+                    .document(uid)
+                    .collection("metadata")
+                    .document("recommendations")
+                    .set(
+                        mapOf("acknowledgedIds" to nextSet.toList()),
+                        SetOptions.merge()
+                    )
+            )
+        }
+
+        // CONFIRMED: Update in-memory state after Firestore write completes
+        _acknowledgedRecommendations.value = nextSet
     }
 
     override suspend fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
         val next = transform(_preferences.value)
-        _preferences.value = next
 
-        if (isGuestDemoMode) return
-
-        runCatching {
-            val uid = currentUserId()
-            withContext(Dispatchers.IO) {
-                Tasks.await(
-                    firestore.collection("users")
-                        .document(uid)
-                        .collection("metadata")
-                        .document("preferences")
-                        .set(
-                            mapOf(
-                                "weeklyPlannerReminders" to next.weeklyPlannerReminders,
-                                "scoreCheckInAlerts" to next.scoreCheckInAlerts,
-                                "useDarkTheme" to next.useDarkTheme,
-                                "autoHashtagsInStudio" to next.autoHashtagsInStudio
-                            ),
-                            SetOptions.merge()
-                        )
-                )
-            }
+        if (isGuestDemoMode) {
+            _preferences.value = next
+            return
         }
+
+        val uid = currentUserId()
+        withContext(Dispatchers.IO) {
+            Tasks.await(
+                firestore.collection("users")
+                    .document(uid)
+                    .collection("metadata")
+                    .document("preferences")
+                    .set(
+                        mapOf(
+                            "weeklyPlannerReminders" to next.weeklyPlannerReminders,
+                            "scoreCheckInAlerts" to next.scoreCheckInAlerts,
+                            "useDarkTheme" to next.useDarkTheme,
+                            "autoHashtagsInStudio" to next.autoHashtagsInStudio
+                        ),
+                        SetOptions.merge()
+                    )
+            )
+        }
+
+        // CONFIRMED: Update in-memory state after Firestore write completes
+        _preferences.value = next
     }
 
     override suspend fun resetDemoWorkspace() {
         if (isGuestDemoMode) {
             _businessProfile.value = LocalBazaarRepository.defaultSampleBusiness()
             _posts.value = LocalBazaarRepository.seedDemoPosts()
+            _acknowledgedRecommendations.value = emptySet()
         }
-        _acknowledgedRecommendations.value = emptySet()
+        // Gated: Authenticated accounts are NEVER reset by demo reset
     }
 
     private suspend fun loadMetadata() {
         if (isGuestDemoMode) return
         val uid = currentUserId()
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val recDoc = Tasks.await(
                     firestore.collection("users")
                         .document(uid)
@@ -466,6 +598,8 @@ class FirebaseBazaarRepository(
                         autoHashtagsInStudio = prefDoc.getBoolean("autoHashtagsInStudio") ?: true
                     )
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Non-critical: could not load user metadata: ${e.message}")
             }
         }
     }
@@ -473,11 +607,11 @@ class FirebaseBazaarRepository(
     override fun getPhaseTwoIntegrationChecklist(): List<IntegrationStatusItem> {
         val user = auth.currentUser
         val authStatus = if (user != null) {
-            "Connected â€¢ ${user.email}"
+            "Connected • ${user.email}"
         } else if (isGuestDemoMode) {
-            "Demo Mode â€¢ Guest Session"
+            "Demo Mode • Guest Session"
         } else {
-            "Ready â€¢ Firebase Auth Active"
+            "Ready • Firebase Auth Active"
         }
 
         return listOf(
@@ -489,18 +623,38 @@ class FirebaseBazaarRepository(
             IntegrationStatusItem(
                 serviceName = "Cloud Firestore",
                 purpose = "User profiles (users/{uid}) & posts persistence",
-                statusLabel = if (user != null) "Connected â€¢ Live Sync" else "Ready â€¢ Isolated"
+                statusLabel = if (user != null) "Connected • Live Sync" else "Ready • Isolated"
             ),
             IntegrationStatusItem(
                 serviceName = "Gemini via Firebase AI Logic",
                 purpose = "Multilingual post & campaign creation",
-                statusLabel = "Connected â€¢ Gemini 2.0 / 1.5 Flash"
+                statusLabel = "Connected • Gemini 2.0 / 1.5 Flash"
             ),
             IntegrationStatusItem(
                 serviceName = "Poster Studio Engine",
                 purpose = "Native Canvas rendering & PNG export",
-                statusLabel = "Active â€¢ Multi-Format"
+                statusLabel = "Active • Multi-Format"
             )
         )
+    }
+
+    private fun mapAuthException(e: Exception): String {
+        return when (e) {
+            is FirebaseAuthInvalidUserException ->
+                "No account found with this email address. Please register."
+            is FirebaseAuthInvalidCredentialsException ->
+                "Invalid credentials. Please verify your email and password."
+            is FirebaseAuthUserCollisionException ->
+                "An account already exists with this email address. Please sign in instead."
+            is FirebaseAuthWeakPasswordException ->
+                "Password is too weak. Please use at least 6 characters."
+            is FirebaseNetworkException ->
+                "Network error. Please check your internet connection."
+            else -> e.localizedMessage ?: "Authentication failed. Please try again."
+        }
+    }
+
+    companion object {
+        private const val TAG = "FirebaseBazaarRepo"
     }
 }

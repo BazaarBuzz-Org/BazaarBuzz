@@ -16,18 +16,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Local in-memory repository for Phase 1 foundation & UI demonstrations.
- * No live Firebase/Firestore/Gemini network calls are made in this phase.
+ * Local in-memory repository for Guest/Demo mode and UI previews.
+ * Deccan Chai sample data is strictly isolated to guest demo mode.
  */
 class LocalBazaarRepository : BazaarRepository {
 
     private val _userAccount = MutableStateFlow(UserAccount())
     override val userAccount: StateFlow<UserAccount> = _userAccount.asStateFlow()
 
-    private val _businessProfile = MutableStateFlow(defaultSampleBusiness())
+    private val _businessProfile = MutableStateFlow(BusinessProfile(isOnboarded = false))
     override val businessProfile: StateFlow<BusinessProfile> = _businessProfile.asStateFlow()
 
-    private val _posts = MutableStateFlow(seedDemoPosts())
+    private val _posts = MutableStateFlow<List<MarketingPost>>(emptyList())
     override val posts: StateFlow<List<MarketingPost>> = _posts.asStateFlow()
 
     private val _acknowledgedRecommendations = MutableStateFlow<Set<String>>(emptySet())
@@ -37,26 +37,63 @@ class LocalBazaarRepository : BazaarRepository {
     private val _preferences = MutableStateFlow(AppPreferences())
     override val preferences: StateFlow<AppPreferences> = _preferences.asStateFlow()
 
+    override suspend fun signIn(email: String, password: String): Result<UserAccount> {
+        val cleanEmail = email.trim()
+        val account = UserAccount(
+            id = "local-user-${cleanEmail.hashCode()}",
+            fullName = cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+            email = cleanEmail,
+            isSignedIn = true,
+            isLocalPreviewMode = true
+        )
+        _userAccount.value = account
+        return Result.success(account)
+    }
+
+    override suspend fun register(
+        fullName: String,
+        email: String,
+        password: String
+    ): Result<UserAccount> {
+        val cleanEmail = email.trim()
+        val cleanName = fullName.trim()
+        val account = UserAccount(
+            id = "local-user-${cleanEmail.hashCode()}",
+            fullName = cleanName.ifBlank { "Business Owner" },
+            email = cleanEmail,
+            isSignedIn = true,
+            isLocalPreviewMode = true
+        )
+        _userAccount.value = account
+        _businessProfile.value = BusinessProfile(isOnboarded = false)
+        _posts.value = emptyList()
+        _acknowledgedRecommendations.value = emptySet()
+        return Result.success(account)
+    }
+
     override suspend fun signInLocal(email: String, displayName: String) {
+        val cleanEmail = email.trim()
         _userAccount.value = UserAccount(
-            id = "local-user-${email.hashCode()}",
-            fullName = displayName.ifBlank { email.substringBefore("@").replaceFirstChar { it.uppercase() } },
-            email = email,
+            id = "local-user-${cleanEmail.hashCode()}",
+            fullName = displayName.ifBlank { cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() } },
+            email = cleanEmail,
             isSignedIn = true,
             isLocalPreviewMode = true
         )
     }
 
     override suspend fun registerLocal(fullName: String, email: String) {
+        val cleanEmail = email.trim()
         _userAccount.value = UserAccount(
-            id = "local-user-${email.hashCode()}",
-            fullName = fullName,
-            email = email,
+            id = "local-user-${cleanEmail.hashCode()}",
+            fullName = fullName.trim(),
+            email = cleanEmail,
             isSignedIn = true,
             isLocalPreviewMode = true
         )
-        // Reset onboarding flag for newly registered business owner
         _businessProfile.value = BusinessProfile(isOnboarded = false)
+        _posts.value = emptyList()
+        _acknowledgedRecommendations.value = emptySet()
     }
 
     override suspend fun continueAsPreviewGuest() {
@@ -67,17 +104,32 @@ class LocalBazaarRepository : BazaarRepository {
             isSignedIn = true,
             isLocalPreviewMode = true
         )
-        if (!_businessProfile.value.isOnboarded) {
-            _businessProfile.value = defaultSampleBusiness()
-        }
+        _businessProfile.value = defaultSampleBusiness()
+        _posts.value = seedDemoPosts()
+        _acknowledgedRecommendations.value = emptySet()
     }
 
     override suspend fun signOut() {
         _userAccount.value = UserAccount(isSignedIn = false)
+        _businessProfile.value = BusinessProfile(isOnboarded = false)
+        _posts.value = emptyList()
+        _acknowledgedRecommendations.value = emptySet()
     }
 
     override suspend fun saveBusinessProfile(profile: BusinessProfile) {
         _businessProfile.value = profile.copy(isOnboarded = true)
+    }
+
+    override suspend fun loadBusinessProfile(): BusinessProfile {
+        return _businessProfile.value
+    }
+
+    override suspend fun loadPosts(): List<MarketingPost> {
+        return _posts.value
+    }
+
+    override suspend fun syncAuthenticatedSession(): BusinessProfile? {
+        return if (_userAccount.value.isSignedIn) _businessProfile.value else null
     }
 
     override suspend fun addOrUpdatePost(post: MarketingPost) {
@@ -114,23 +166,23 @@ class LocalBazaarRepository : BazaarRepository {
     override fun getPhaseTwoIntegrationChecklist(): List<IntegrationStatusItem> = listOf(
         IntegrationStatusItem(
             serviceName = "Firebase Authentication",
-            purpose = "Email/password & Google Sign-In session management",
-            statusLabel = "Prepared • Not Connected"
+            purpose = "Email/password & session management",
+            statusLabel = "Local Mode • Guest Session"
         ),
         IntegrationStatusItem(
             serviceName = "Cloud Firestore",
-            purpose = "Real-time sync for Business Profile, Saved Posts & Planner",
-            statusLabel = "Prepared • Not Connected"
+            purpose = "In-memory profile and post storage",
+            statusLabel = "Local In-Memory"
         ),
         IntegrationStatusItem(
             serviceName = "Gemini via Firebase AI Logic",
-            purpose = "Live multilingual caption & campaign generation in Studio",
-            statusLabel = "Prepared • Not Connected"
+            purpose = "Smart template composer",
+            statusLabel = "Template Composer Active"
         ),
         IntegrationStatusItem(
-            serviceName = "Firebase App Check",
-            purpose = "Play Integrity protection for AI & database requests",
-            statusLabel = "Prepared • Not Connected"
+            serviceName = "Poster Studio Engine",
+            purpose = "Native Canvas rendering & PNG export",
+            statusLabel = "Available"
         )
     )
 
@@ -148,20 +200,5 @@ class LocalBazaarRepository : BazaarRepository {
         )
 
         fun seedDemoPosts(): List<MarketingPost> = emptyList()
-        //fun seedDemoPosts(): List<MarketingPost> = listOf(
-            //MarketingPost(
-                //id = "demo-post-1",
-                //title = "Cardamom Knot Morning Batch",
-                //caption = "Warm out of the deck oven at 7:30 AM! Pair our cardamom morning knot with a honey oat cortado before noon.",
-                //hashtags = "#SunnysideRoastery #MapleDistrictLocal #FreshBake #SupportLocal",
-                //platform = SocialPlatform.INSTAGRAM,
-                //contentType = ContentType.PRODUCT_SPOTLIGHT,
-                //scheduledDate = BazaarDate.today(),
-                //scheduledTime = "08:30 AM",
-                //status = PostStatus.READY,
-                //isSaved = true,
-                //isDemonstrationItem = true
-            //)
-        //)
     }
 }

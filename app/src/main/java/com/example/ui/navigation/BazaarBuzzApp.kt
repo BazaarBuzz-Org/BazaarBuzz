@@ -137,8 +137,15 @@ fun BazaarBuzzApp(
                         composable(BazaarRoutes.SPLASH) {
                             SplashScreen(
                                 onFinished = {
-                                    navController.navigate(BazaarRoutes.LOGIN) {
-                                        popUpTo(BazaarRoutes.SPLASH) { inclusive = true }
+                                    viewModel.restoreSession { isLoggedIn, isOnboarded ->
+                                        val nextRoute = when {
+                                            !isLoggedIn -> BazaarRoutes.LOGIN
+                                            isOnboarded -> BazaarRoutes.DASHBOARD
+                                            else -> BazaarRoutes.ONBOARDING
+                                        }
+                                        navController.navigate(nextRoute) {
+                                            popUpTo(BazaarRoutes.SPLASH) { inclusive = true }
+                                        }
                                     }
                                 }
                             )

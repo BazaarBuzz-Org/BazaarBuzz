@@ -143,19 +143,63 @@ data class PresenceScoreReport(
 
 enum class SocialPlatform(val displayName: String, val shortTag: String) {
     INSTAGRAM("Instagram", "IG"),
-    FACEBOOK("Facebook", "FB"),
+    THREADS("Threads", "TH"),
+    LINKEDIN("LinkedIn", "IN"),
     GOOGLE_BUSINESS("Google Business", "GBP"),
-    WHATSAPP("WhatsApp Status", "WA"),
-    LINKEDIN("LinkedIn", "IN")
+    FACEBOOK("Facebook", "FB"),
+    WHATSAPP("WhatsApp Status", "WA")
 }
 
 enum class ContentType(val displayName: String) {
     PROMOTIONAL_POST("Promotional Post"),
+    PRODUCT_ANNOUNCEMENT("Product Announcement"),
+    SERVICE_ADVERTISEMENT("Service Advertisement"),
+    FESTIVAL_CAMPAIGN("Festival Campaign"),
+    SPECIAL_OFFER("Special Offer"),
+    BUSINESS_ANNOUNCEMENT("Business Announcement"),
+    ENGAGEMENT_POST("Engagement Post"),
+    EDUCATIONAL_POST("Educational Post"),
     STORY_UPDATE("Story Update"),
     PRODUCT_SPOTLIGHT("Product Spotlight"),
     SEASONAL_OFFER("Seasonal Offer"),
     EVENT_INVITE("Event Invite")
 }
+
+enum class PosterFormat(
+    val displayName: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val aspectRatio: Float
+) {
+    INSTAGRAM_SQUARE("Instagram Square (1:1)", 1080, 1080, 1.0f),
+    INSTAGRAM_PORTRAIT("Instagram Portrait (4:5)", 1080, 1350, 0.8f),
+    INSTAGRAM_STORY("Instagram Story (9:16)", 1080, 1920, 0.5625f),
+    PROMO_BANNER("Promotional Poster (3:4)", 1080, 1440, 0.75f)
+}
+
+enum class PosterTemplate(val displayName: String) {
+    MINIMAL_MODERN("Minimal Modern"),
+    BOLD_PROMOTIONAL("Bold Promotional"),
+    ELEGANT_SALON("Elegant & Wellness"),
+    CAFE_FOOD("Café & Food Special"),
+    RETAIL_SPOTLIGHT("Retail Product"),
+    FESTIVAL_OFFER("Festival Celebration"),
+    SERVICE_EXPERT("Local Services")
+}
+
+data class PosterDesignConfig(
+    val headline: String = "",
+    val supportingText: String = "",
+    val businessName: String = "",
+    val contactInfo: String = "",
+    val callToAction: String = "",
+    val format: PosterFormat = PosterFormat.INSTAGRAM_SQUARE,
+    val template: PosterTemplate = PosterTemplate.MINIMAL_MODERN,
+    val primaryColorHex: String = "#1D3A2F",
+    val accentColorHex: String = "#F5B731",
+    val backgroundColorHex: String = "#F9F6F0",
+    val localImagePath: String? = null
+)
 
 enum class CampaignObjective(val displayName: String) {
     FOOT_TRAFFIC("Walk-In Foot Traffic"),
@@ -219,7 +263,8 @@ data class MarketingPost(
     val scheduledTime: String,
     val status: PostStatus,
     val isSaved: Boolean = true,
-    val isDemonstrationItem: Boolean = false
+    val isDemonstrationItem: Boolean = false,
+    val posterLocalPath: String? = null
 )
 
 data class DemoChannelBreakdown(

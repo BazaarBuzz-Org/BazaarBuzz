@@ -21,6 +21,8 @@ interface BazaarRepository {
     val acknowledgedRecommendations: StateFlow<Set<String>>
     val preferences: StateFlow<AppPreferences>
 
+    suspend fun signIn(email: String, password: String): Result<UserAccount>
+    suspend fun register(fullName: String, email: String, password: String): Result<UserAccount>
     suspend fun signInLocal(email: String, displayName: String)
     suspend fun registerLocal(fullName: String, email: String)
     suspend fun continueAsPreviewGuest()

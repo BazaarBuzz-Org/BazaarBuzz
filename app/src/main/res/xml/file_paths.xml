@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="cached_posters" path="posters/" />
+    <files-path name="saved_posters" path="posters/" />
+</paths>
