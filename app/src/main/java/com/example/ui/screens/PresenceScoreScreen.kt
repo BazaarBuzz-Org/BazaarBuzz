@@ -120,6 +120,29 @@ fun PresenceScoreScreen(
                     }
                 }
 
+                // Scoring Methodology Card
+                item {
+                    BazaarCard(containerColor = BazaarYellow.copy(alpha = 0.22f)) {
+                        Text(
+                            text = "How Your Score is Calculated",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BazaarOlive
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Online Presence Score is evaluated out of 100 points across 4 pillars (25 pts each). It measures storefront profile completeness, weekly planning cadence, multi-channel readiness, and local search visibility signals.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BazaarOliveMuted
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "• Profile Completeness (25 pts): Business name, description (15+ chars), target audience, operating hours & contact phone.\n• Content Consistency (25 pts): Saved library drafts, scheduled planner posts & active publication readiness.\n• Channel Readiness (25 pts): Public website or primary social handle & multi-channel platform coverage.\n• Local Visibility Signals (25 pts): Neighborhood/city anchor, Google Business local updates & verified hours/contact.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BazaarOlive
+                        )
+                    }
+                }
+
                 // 4 Scoring Categories
                 item {
                     SectionHeader(
@@ -314,8 +337,8 @@ fun PresenceScoreScreen(
 
                 item {
                     BackendNoticeBanner(
-                        title = "Transparent Scoring Ready for Firestore",
-                        description = "Scores currently evaluate your local profile and planner data. Phase 2 persists score history to Cloud Firestore."
+                        title = "Transparent Profile Readiness Evaluation",
+                        description = "Scores evaluate your actual business profile data, planner scheduling cadence, and local channels. External engagement figures or follower counts are never simulated or guessed."
                     )
                 }
 

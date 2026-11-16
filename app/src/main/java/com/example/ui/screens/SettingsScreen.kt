@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +54,7 @@ fun SettingsScreen(
     onOpenPresenceScore: () -> Unit,
     onOpenSavedPosts: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onOpenPosterStudio: () -> Unit = {},
     onUpdatePreferences: ((AppPreferences) -> AppPreferences) -> Unit,
     onResetDemoWorkspace: () -> Unit,
     onSignOut: () -> Unit,
@@ -80,7 +82,7 @@ fun SettingsScreen(
                         color = BazaarOlive
                     )
                     Text(
-                        text = "Manage your business profile, preferences & Phase 2 readiness",
+                        text = "Manage your business profile, app preferences & cloud services",
                         style = MaterialTheme.typography.bodySmall,
                         color = BazaarOliveMuted
                     )
@@ -97,8 +99,8 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             StatusPill(
-                                label = "LOCAL PREVIEW ACCOUNT",
-                                containerColor = BazaarOlive,
+                                label = if (state.userAccount.isLocalPreviewMode) "LOCAL PREVIEW ACCOUNT" else "AUTHENTICATED ACCOUNT",
+                                containerColor = if (state.userAccount.isLocalPreviewMode) BazaarOlive else BazaarBlue,
                                 contentColor = BazaarCream
                             )
                             Spacer(modifier = Modifier.height(10.dp))
@@ -156,9 +158,17 @@ fun SettingsScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
                     SettingsNavRow(
+                        icon = Icons.Filled.Image,
+                        title = "AI Poster & Flyer Studio",
+                        subtitle = "Render multi-format marketing graphics",
+                        testTag = "settings_open_poster_studio_row",
+                        onClick = onOpenPosterStudio
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsNavRow(
                         icon = Icons.Filled.Analytics,
                         title = "Business Analytics",
-                        subtitle = "Live app counts & demonstration charts",
+                        subtitle = "Live workspace activity & projections",
                         testTag = "settings_open_analytics_row",
                         onClick = onOpenAnalytics
                     )
@@ -201,11 +211,11 @@ fun SettingsScreen(
                 }
             }
 
-            // Phase 2 Backend Integration Readiness Checklist
+            // Integrated Cloud & AI Services
             item {
                 SectionHeader(
-                    title = "Backend Integration Readiness",
-                    subtitle = "Prepared architecture for Phase 2 connection"
+                    title = "Integrated Cloud & AI Services",
+                    subtitle = "Live Firebase, App Check & Gemini service status"
                 )
             }
 

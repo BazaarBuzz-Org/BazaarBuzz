@@ -141,12 +141,22 @@ class BazaarBuzzViewModel(
 
         val savedCount = core.posts.count { it.isSaved }
         val scheduledCount = core.posts.count { it.scheduledDate != null }
+        val posterCount = core.posts.count { it.posterLocalPath != null }
+        val platformCounts = core.posts.groupBy { it.platform }.mapValues { it.value.size }
+        val contentTypeCounts = core.posts.groupBy { it.contentType }.mapValues { it.value.size }
+        val readyCount = core.posts.count { it.status == PostStatus.READY }
+        val publishedCount = core.posts.count { it.status == PostStatus.PUBLISHED_LOCAL }
 
         val analytics = AnalyticsSnapshot(
             liveSavedPostsCount = savedCount,
             liveScheduledPostsCount = scheduledCount,
             liveProfileCompletion = core.profile.completionPercentage,
             livePresenceScore = scoreReport.overallScore,
+            livePosterCount = posterCount,
+            livePlatformCounts = platformCounts,
+            liveContentTypeCounts = contentTypeCounts,
+            liveReadyToPostCount = readyCount,
+            livePublishedCount = publishedCount,
             demoEstimatedWeeklyReach = "1,840",
             demoEngagementRate = "4.8%",
             demoLocalSearchViews = "620",

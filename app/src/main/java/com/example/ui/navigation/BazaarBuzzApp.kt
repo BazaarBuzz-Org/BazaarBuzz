@@ -372,6 +372,9 @@ fun BazaarBuzzApp(
                                 onOpenAnalytics = {
                                     navController.navigate(BazaarRoutes.ANALYTICS)
                                 },
+                                onOpenPosterStudio = {
+                                    navController.navigate(BazaarRoutes.POSTER_STUDIO)
+                                },
                                 onUpdatePreferences = viewModel::updatePreferences,
                                 onResetDemoWorkspace = viewModel::resetDemoWorkspace,
                                 onSignOut = {

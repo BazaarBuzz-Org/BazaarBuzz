@@ -27,7 +27,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.AnalyticsSnapshot
+import com.example.model.ContentType
 import com.example.model.DemoWeeklyReachPoint
+import com.example.model.SocialPlatform
 import com.example.ui.components.BackendNoticeBanner
 import com.example.ui.components.BazaarCard
 import com.example.ui.components.BazaarSubScreenTopBar
@@ -131,11 +133,81 @@ fun AnalyticsScreen(
                     }
                 }
 
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AnalyticsMetricTile(
+                            label = "Creative Posters",
+                            value = "${analytics.livePosterCount}",
+                            note = "Designed in Studio",
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnalyticsMetricTile(
+                            label = "Ready to Post",
+                            value = "${analytics.liveReadyToPostCount}",
+                            note = "Verified & ready",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Live Platform Coverage
+                item {
+                    BazaarCard {
+                        Text(
+                            text = "Platform Coverage in Workspace",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BazaarOlive
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Actual distribution of your created campaign drafts across local channels.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BazaarOliveMuted
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val totalPosts = analytics.liveSavedPostsCount.coerceAtLeast(1)
+                        SocialPlatform.entries.forEach { platform ->
+                            val count = analytics.livePlatformCounts[platform] ?: 0
+                            val share = count.toFloat() / totalPosts
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = platform.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "$count post(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (count > 0) BazaarOlive else BazaarOliveMuted
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { share },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(MaterialTheme.shapes.small),
+                                    color = if (count > 0) BazaarOlive else BazaarBlueSoft,
+                                    trackColor = BazaarBlueSoft.copy(alpha = 0.5f)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // SECTION 2: CLEARLY LABELED DEMONSTRATION INSIGHTS
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     BackendNoticeBanner(
-                        title = "Demonstration Social Insights Below",
+                        title = "External Social Projections (Demonstration Only)",
                         description = "BazaarBuzz does not invent live social media metrics. The charts below are sample demonstration previews showing how connected platform insights will look once external social APIs and Firestore are integrated."
                     )
                 }

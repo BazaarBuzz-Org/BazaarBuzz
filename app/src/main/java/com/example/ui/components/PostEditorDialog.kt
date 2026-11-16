@@ -176,7 +176,8 @@ fun PostEditorDialog(
                                 scheduledTime = timeLabel.ifBlank { "10:00 AM" },
                                 status = status,
                                 isSaved = true,
-                                isDemonstrationItem = initialPost?.isDemonstrationItem ?: false
+                                isDemonstrationItem = initialPost?.isDemonstrationItem ?: false,
+                                posterLocalPath = initialPost?.posterLocalPath
                             )
                         )
                     }
