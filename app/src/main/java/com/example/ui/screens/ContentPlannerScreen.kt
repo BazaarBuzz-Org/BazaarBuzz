@@ -114,12 +114,12 @@ fun ContentPlannerScreen(
                         Text(
                             text = "Content Planner",
                             style = MaterialTheme.typography.headlineLarge,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = "Plan, review & update local posts",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     AccentActionButton(
@@ -198,7 +198,7 @@ fun ContentPlannerScreen(
                         Text(
                             text = "No saved posts yet. Generate a draft in Content Studio to save it here.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -233,7 +233,7 @@ fun ContentPlannerScreen(
                                 Text(
                                     text = saved.caption,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = BazaarOliveMuted,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -351,7 +351,7 @@ private fun PlannerCalendarCard(
             Text(
                 text = monthLabel,
                 style = MaterialTheme.typography.titleMedium,
-                color = BazaarOlive
+                color = MaterialTheme.colorScheme.onSurface
             )
             IconButton(
                 onClick = { onShiftMonth(1) },
@@ -374,7 +374,7 @@ private fun PlannerCalendarCard(
                 Text(
                     text = d,
                     style = MaterialTheme.typography.labelSmall,
-                    color = BazaarOliveMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
@@ -407,7 +407,7 @@ private fun PlannerCalendarCard(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         when {
-                                            isSelected -> BazaarOlive
+                                            isSelected -> MaterialTheme.colorScheme.primary
                                             hasPosts -> BazaarYellow.copy(alpha = 0.6f)
                                             else -> MaterialTheme.colorScheme.surface
                                         }
@@ -430,7 +430,7 @@ private fun PlannerCalendarCard(
                                         text = "$dayNum",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) BazaarCream else BazaarOlive
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                     if (hasPosts) {
                                         Spacer(modifier = Modifier.height(2.dp))
@@ -438,7 +438,7 @@ private fun PlannerCalendarCard(
                                             modifier = Modifier
                                                 .size(5.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isSelected) BazaarYellow else BazaarBlue)
+                                                .background(if (isSelected) MaterialTheme.colorScheme.onPrimary else BazaarBlue)
                                         )
                                     }
                                 }
@@ -483,7 +483,7 @@ private fun PlannedPostCard(
             Text(
                 text = "${post.scheduledDate?.shortLabel() ?: "Unscheduled"} • ${post.scheduledTime}",
                 style = MaterialTheme.typography.labelSmall,
-                color = BazaarOliveMuted
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -492,13 +492,15 @@ private fun PlannedPostCard(
         Text(
             text = post.title,
             style = MaterialTheme.typography.titleMedium,
-            color = BazaarOlive
+            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = post.caption,
             style = MaterialTheme.typography.bodySmall,
-            color = BazaarOliveMuted
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
         )
 
         val posterFile = post.posterLocalPath?.let { File(it) }
@@ -509,7 +511,7 @@ private fun PlannedPostCard(
                     .fillMaxWidth()
                     .height(140.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFEDE8DF)),
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
@@ -532,7 +534,7 @@ private fun PlannedPostCard(
                 onClick = onEdit,
                 modifier = Modifier.testTag("planner_edit_${post.id}")
             ) {
-                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Edit, contentDescription = "Edit post", modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Edit")
             }
@@ -542,7 +544,7 @@ private fun PlannedPostCard(
             ) {
                 Icon(
                     Icons.Filled.DeleteOutline,
-                    contentDescription = null,
+                    contentDescription = "Delete post",
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(16.dp)
                 )

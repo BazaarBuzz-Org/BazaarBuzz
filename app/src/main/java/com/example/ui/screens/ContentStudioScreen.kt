@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.model.CampaignObjective
 import com.example.model.ContentLanguage
@@ -107,12 +110,12 @@ fun ContentStudioScreen(
                 Text(
                     text = "AI Content Studio",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = BazaarOlive
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = "Compose on-brand posts for ${state.businessProfile.businessName.ifBlank { "your business" }}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = BazaarOliveMuted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -176,6 +179,10 @@ fun ContentStudioScreen(
                         placeholder = { Text("e.g., Freshly baked pistachio croissants & iced maple latte") },
                         minLines = 3,
                         maxLines = 4,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("studio_product_input")
@@ -187,6 +194,10 @@ fun ContentStudioScreen(
                         label = { Text("Promotional Offer (Optional)") },
                         placeholder = { Text("e.g., Buy 1 pastry, get 50% off any cold brew before 11 AM") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("studio_offer_input")
@@ -361,9 +372,10 @@ fun ContentStudioScreen(
             }
             // Generate Action Button
             AccentActionButton(
-                text = "Generate AI Post",
+                text = if (state.studioStatus is StudioGenerationStatus.Generating) "Generating AI Post..." else "Generate AI Post",
                 icon = Icons.Filled.AutoAwesome,
                 testTag = "studio_generate_button",
+                enabled = state.studioStatus !is StudioGenerationStatus.Generating && input.productDescription.isNotBlank(),
                 onClick = { onGenerate(false) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -375,13 +387,13 @@ fun ContentStudioScreen(
                         Text(
                             text = "Ready to compose",
                             style = MaterialTheme.typography.titleSmall,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Enter a product or service above and tap Generate AI Post. You can edit, copy, regenerate, and save every draft.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -416,7 +428,7 @@ fun ContentStudioScreen(
                             Text(
                                 text = "Editable Generated Draft",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             if (draft.isPreviewTemplate) {
                                 StatusPill(
@@ -534,6 +546,7 @@ fun ContentStudioScreen(
                                 text = "Save Post",
                                 icon = Icons.Filled.BookmarkAdd,
                                 testTag = "studio_save_button",
+                                enabled = draft.caption.isNotBlank(),
                                 onClick = { onSaveDraft(false) },
                                 modifier = Modifier.weight(1f)
                             )
@@ -541,6 +554,7 @@ fun ContentStudioScreen(
                                 text = "Add to Planner",
                                 icon = Icons.Filled.CalendarMonth,
                                 testTag = "studio_schedule_button",
+                                enabled = draft.caption.isNotBlank(),
                                 onClick = { onSaveDraft(true) },
                                 modifier = Modifier.weight(1f)
                             )

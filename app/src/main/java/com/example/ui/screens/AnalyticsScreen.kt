@@ -159,13 +159,13 @@ fun AnalyticsScreen(
                         Text(
                             text = "Platform Coverage in Workspace",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Actual distribution of your created campaign drafts across local channels.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         val totalPosts = analytics.liveSavedPostsCount.coerceAtLeast(1)
@@ -185,7 +185,7 @@ fun AnalyticsScreen(
                                     Text(
                                         text = "$count post(s)",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (count > 0) BazaarOlive else BazaarOliveMuted
+                                        color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -195,7 +195,7 @@ fun AnalyticsScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(MaterialTheme.shapes.small),
-                                    color = if (count > 0) BazaarOlive else BazaarBlueSoft,
+                                    color = if (count > 0) MaterialTheme.colorScheme.primary else BazaarBlueSoft,
                                     trackColor = BazaarBlueSoft.copy(alpha = 0.5f)
                                 )
                             }
@@ -221,7 +221,7 @@ fun AnalyticsScreen(
                         Text(
                             text = "Sample Reach & Engagement",
                             style = MaterialTheme.typography.titleLarge,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         DemoDataBadge()
                     }
@@ -252,7 +252,7 @@ fun AnalyticsScreen(
                         Text(
                             text = "7-Day Demonstration Trend (Sample Benchmark)",
                             style = MaterialTheme.typography.labelLarge,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -320,12 +320,12 @@ private fun AnalyticsMetricTile(
     modifier: Modifier = Modifier
 ) {
     BazaarCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = BazaarOliveMuted)
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.headlineMedium,
-            color = BazaarOlive,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -335,6 +335,7 @@ private fun AnalyticsMetricTile(
 
 @Composable
 private fun WeeklyReachBarChart(points: List<DemoWeeklyReachPoint>) {
+    val barPrimaryColor = MaterialTheme.colorScheme.primary
     Column(modifier = Modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
@@ -359,7 +360,7 @@ private fun WeeklyReachBarChart(points: List<DemoWeeklyReachPoint>) {
                 )
 
                 drawRoundRect(
-                    color = if (clamped >= 0.8f) BazaarBlue else BazaarOlive,
+                    color = if (clamped >= 0.8f) BazaarBlue else barPrimaryColor,
                     topLeft = Offset(left, top),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(12f, 12f)
@@ -372,7 +373,7 @@ private fun WeeklyReachBarChart(points: List<DemoWeeklyReachPoint>) {
                 Text(
                     text = pt.dayLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = BazaarOliveMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )

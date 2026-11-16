@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -56,7 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.GeminiContentService
@@ -184,7 +189,7 @@ fun PosterStudioScreen(
                             Text(
                                 text = "Poster Preview",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             StatusPill(
                                 label = selectedFormat.displayName,
@@ -200,7 +205,7 @@ fun PosterStudioScreen(
                                 .fillMaxWidth()
                                 .aspectRatio(selectedFormat.aspectRatio.coerceAtLeast(0.6f))
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFFEDE8DF)),
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
                             if (renderedPosterFile != null) {
@@ -212,7 +217,7 @@ fun PosterStudioScreen(
                                 )
                             } else if (isRenderingPoster) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = BazaarOlive)
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text("Rendering high-res canvas...", style = MaterialTheme.typography.bodySmall)
                                 }
@@ -221,7 +226,7 @@ fun PosterStudioScreen(
                                     imageVector = Icons.Filled.Image,
                                     contentDescription = null,
                                     modifier = Modifier.size(64.dp),
-                                    tint = BazaarOliveMuted
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -237,6 +242,7 @@ fun PosterStudioScreen(
                                 text = "Share Image",
                                 icon = Icons.Filled.Share,
                                 testTag = "poster_share_button",
+                                enabled = renderedPosterFile != null && !isRenderingPoster,
                                 onClick = {
                                     renderedPosterFile?.let { file ->
                                         val shareIntent = PosterRenderer.createShareIntent(
@@ -254,6 +260,7 @@ fun PosterStudioScreen(
                                 text = "Save to Library",
                                 icon = Icons.Filled.BookmarkAdd,
                                 testTag = "poster_save_library_button",
+                                enabled = renderedPosterFile != null && !isRenderingPoster,
                                 onClick = {
                                     renderedPosterFile?.let { file ->
                                         val postId = java.util.UUID.randomUUID().toString()
@@ -287,13 +294,13 @@ fun PosterStudioScreen(
                         Text(
                             text = "AI Poster Director",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Describe your campaign and let Gemini suggest headlines, layouts & copy.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -303,6 +310,11 @@ fun PosterStudioScreen(
                             onValueChange = { topic = it },
                             label = { Text("Campaign Subject / Offer") },
                             placeholder = { Text("e.g., Buy 1 Get 1 Chai, Diwali Festivity, New Weekend Menu") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -312,6 +324,7 @@ fun PosterStudioScreen(
                             text = if (isGeneratingConcept) "Generating AI Concept..." else "Generate AI Concept",
                             icon = Icons.Filled.AutoAwesome,
                             testTag = "poster_generate_concept_button",
+                            enabled = !isGeneratingConcept && !isRenderingPoster && topic.isNotBlank(),
                             onClick = {
                                 scope.launch {
                                     isGeneratingConcept = true
@@ -382,33 +395,42 @@ fun PosterStudioScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PRESET_PALETTES.forEach { palette ->
                                 val isSelected = selectedPalette.name == palette.name
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(android.graphics.Color.parseColor(palette.primary)))
-                                        .border(
-                                            width = if (isSelected) 3.dp else 1.dp,
-                                            color = if (isSelected) Color(android.graphics.Color.parseColor(palette.accent)) else Color.Transparent,
-                                            shape = CircleShape
-                                        )
+                                        .size(48.dp)
                                         .clickable {
                                             selectedPalette = palette
                                             triggerRender()
+                                        }
+                                        .semantics {
+                                            this.contentDescription = "${palette.name} color palette"
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(android.graphics.Color.parseColor(palette.primary)))
+                                            .border(
+                                                width = if (isSelected) 3.dp else 1.dp,
+                                                color = if (isSelected) Color(android.graphics.Color.parseColor(palette.accent)) else Color.Transparent,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "Selected",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -426,6 +448,11 @@ fun PosterStudioScreen(
                             value = headline,
                             onValueChange = { headline = it },
                             label = { Text("Main Headline") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -437,6 +464,10 @@ fun PosterStudioScreen(
                             label = { Text("Supporting Copy / Offer Details") },
                             minLines = 3,
                             maxLines = 5,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -447,6 +478,10 @@ fun PosterStudioScreen(
                             onValueChange = { callToAction = it },
                             label = { Text("Call to Action") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Done
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -456,6 +491,7 @@ fun PosterStudioScreen(
                             text = "Re-Render Poster",
                             icon = Icons.Filled.Refresh,
                             testTag = "poster_rerender_button",
+                            enabled = !isRenderingPoster,
                             onClick = { triggerRender() },
                             modifier = Modifier.fillMaxWidth()
                         )

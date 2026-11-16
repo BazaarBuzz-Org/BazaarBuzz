@@ -97,12 +97,12 @@ fun DashboardScreen(
                         Text(
                             text = "Hello, $ownerFirstName",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = businessTitle,
                             style = MaterialTheme.typography.headlineLarge,
-                            color = BazaarOlive,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -110,7 +110,7 @@ fun DashboardScreen(
                             Text(
                                 text = "${profile.category.displayName} • ${profile.neighborhoodCity}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -195,13 +195,13 @@ fun DashboardScreen(
                         Text(
                             text = "Profile Setup",
                             style = MaterialTheme.typography.labelLarge,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "${profile.completionPercentage}%",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = BazaarOlive,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -242,21 +242,21 @@ fun DashboardScreen(
                             Text(
                                 text = "Saved Posts",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "${state.savedPosts.size}",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = BazaarOlive,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "${state.upcomingPlannedPosts.size} scheduled in Planner",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -364,13 +364,13 @@ fun DashboardScreen(
                             Text(
                                 text = "AI Poster & Flyer Studio",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Render multi-format graphics (1:1, 4:5, 9:16, 3:4) with Gemini design concepts.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -423,20 +423,20 @@ fun DashboardScreen(
                             Text(
                                 text = "${post.scheduledDate?.shortLabel() ?: ""} • ${post.scheduledTime}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = post.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = post.caption,
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -490,7 +490,7 @@ fun DashboardScreen(
                                 Text(
                                     text = rec.title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = BazaarOlive,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -504,7 +504,7 @@ fun DashboardScreen(
                             Text(
                                 text = rec.description,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

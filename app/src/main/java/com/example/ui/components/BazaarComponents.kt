@@ -224,11 +224,11 @@ fun BazaarBottomNavBar(
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = BazaarOlive,
-                    selectedTextColor = BazaarOlive,
-                    indicatorColor = BazaarYellow,
-                    unselectedIconColor = BazaarOliveMuted,
-                    unselectedTextColor = BazaarOliveMuted
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }
@@ -448,8 +448,8 @@ fun PostStatusBadge(status: PostStatus, modifier: Modifier = Modifier) {
 fun PlatformBadge(platform: SocialPlatform, modifier: Modifier = Modifier) {
     StatusPill(
         label = platform.displayName,
-        containerColor = BazaarCreamSurface,
-        contentColor = BazaarOlive,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
     )
 }
@@ -510,10 +510,10 @@ fun PrimaryActionButton(
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
-            containerColor = BazaarOlive,
-            contentColor = BazaarCream,
-            disabledContainerColor = BazaarOlive.copy(alpha = 0.35f),
-            disabledContentColor = BazaarCream.copy(alpha = 0.7f)
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         modifier = modifier
@@ -567,15 +567,18 @@ fun SecondaryOutlinedButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: ImageVector? = null,
     testTag: String? = null
 ) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, BazaarOlive.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = BazaarOlive
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         modifier = modifier
@@ -649,21 +652,21 @@ fun LoadingStateBanner(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    BazaarCard(modifier = modifier, containerColor = BazaarYellow.copy(alpha = 0.45f)) {
+    BazaarCard(modifier = modifier, containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(24.dp),
-                color = BazaarOlive,
+                color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 2.5.dp
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = BazaarOlive
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }

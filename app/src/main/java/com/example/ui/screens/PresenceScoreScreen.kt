@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,19 +127,19 @@ fun PresenceScoreScreen(
                         Text(
                             text = "How Your Score is Calculated",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Online Presence Score is evaluated out of 100 points across 4 pillars (25 pts each). It measures storefront profile completeness, weekly planning cadence, multi-channel readiness, and local search visibility signals.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "• Profile Completeness (25 pts): Business name, description (15+ chars), target audience, operating hours & contact phone.\n• Content Consistency (25 pts): Saved library drafts, scheduled planner posts & active publication readiness.\n• Channel Readiness (25 pts): Public website or primary social handle & multi-channel platform coverage.\n• Local Visibility Signals (25 pts): Neighborhood/city anchor, Google Business local updates & verified hours/contact.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -162,12 +163,12 @@ fun PresenceScoreScreen(
                                 Text(
                                     text = category.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = BazaarOlive
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = category.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = BazaarOliveMuted
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             StatusPill(
@@ -183,14 +184,14 @@ fun PresenceScoreScreen(
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(MaterialTheme.shapes.small),
-                            color = if (category.progress >= 0.75f) BazaarOlive else BazaarBlue,
+                            color = if (category.progress >= 0.75f) MaterialTheme.colorScheme.primary else BazaarBlue,
                             trackColor = BazaarBlueSoft
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = category.statusNote,
                             style = MaterialTheme.typography.labelSmall,
-                            color = BazaarOliveMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -293,7 +294,9 @@ fun PresenceScoreScreen(
                             ) {
                                 IconButton(
                                     onClick = { onToggleRecommendationAck(rec.id) },
-                                    modifier = Modifier.testTag("score_ack_${rec.id}")
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("score_ack_${rec.id}")
                                 ) {
                                     Icon(
                                         imageVector = if (rec.isAcknowledged) {
@@ -302,14 +305,14 @@ fun PresenceScoreScreen(
                                             Icons.Filled.RadioButtonUnchecked
                                         },
                                         contentDescription = "Mark recommendation reviewed",
-                                        tint = if (rec.isAcknowledged) BazaarOlive else BazaarOliveMuted
+                                        tint = if (rec.isAcknowledged) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Column {
                                     Text(
                                         text = rec.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = BazaarOlive
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = rec.impactLabel,
@@ -329,7 +332,7 @@ fun PresenceScoreScreen(
                         Text(
                             text = rec.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = BazaarOliveMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 48.dp)
                         )
                     }

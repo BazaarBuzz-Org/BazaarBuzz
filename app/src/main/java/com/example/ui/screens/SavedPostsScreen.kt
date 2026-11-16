@@ -19,9 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -35,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
@@ -122,7 +126,15 @@ fun SavedPostsScreen(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("Search saved captions or titles...") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search icon") },
+                        trailingIcon = if (searchQuery.isNotBlank()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -220,13 +232,13 @@ fun SavedPostsScreen(
                             Text(
                                 text = post.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = post.caption,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (post.hashtags.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -245,7 +257,7 @@ fun SavedPostsScreen(
                                         .fillMaxWidth()
                                         .height(180.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFFEDE8DF)),
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AsyncImage(
@@ -282,14 +294,21 @@ fun SavedPostsScreen(
                                         onClick = {
                                             clipboard.setText(AnnotatedString("${post.caption}\n\n${post.hashtags}".trim()))
                                             onCopiedMessage("Copied \"${post.title}\"")
-                                        }
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(Icons.Filled.ContentCopy, contentDescription = "Copy post")
                                     }
-                                    IconButton(onClick = { editingPost = post }) {
+                                    IconButton(
+                                        onClick = { editingPost = post },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
                                         Icon(Icons.Filled.Edit, contentDescription = "Edit post")
                                     }
-                                    IconButton(onClick = { onDeletePost(post.id) }) {
+                                    IconButton(
+                                        onClick = { onDeletePost(post.id) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
                                         Icon(
                                             Icons.Filled.DeleteOutline,
                                             contentDescription = "Delete post",

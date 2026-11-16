@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,12 +80,12 @@ fun SettingsScreen(
                     Text(
                         text = "Profile & Settings",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = BazaarOlive
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = "Manage your business profile, app preferences & cloud services",
                         style = MaterialTheme.typography.bodySmall,
-                        color = BazaarOliveMuted
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -107,18 +108,18 @@ fun SettingsScreen(
                             Text(
                                 text = profile.businessName.ifBlank { "Business Not Set" },
                                 style = MaterialTheme.typography.titleLarge,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "${profile.category.displayName} • ${profile.neighborhoodCity.ifBlank { "Set location" }}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "${state.userAccount.fullName.ifBlank { "Business Owner" }} (${state.userAccount.email.ifBlank { "local preview" }})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -230,13 +231,13 @@ fun SettingsScreen(
                             Text(
                                 text = item.serviceName,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = item.purpose,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.size(8.dp))
@@ -287,6 +288,7 @@ private fun SettingsNavRow(
         color = androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .testTag(testTag)
     ) {
         Row(
@@ -298,10 +300,10 @@ private fun SettingsNavRow(
         ) {
             Icon(icon, contentDescription = null, tint = BazaarBlue)
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = BazaarOlive)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = BazaarOliveMuted)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("→", style = MaterialTheme.typography.titleMedium, color = BazaarOliveMuted, fontWeight = FontWeight.Bold)
+            Text("→", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -319,15 +321,15 @@ private fun PreferenceToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = BazaarOlive)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = BazaarOliveMuted)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = BazaarCream,
-                checkedTrackColor = BazaarOlive
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary
             )
         )
     }

@@ -44,6 +44,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -73,7 +75,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BazaarCream)
+            .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -101,12 +103,12 @@ fun LoginScreen(
                     Text(
                         text = "BazaarBuzz",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = BazaarOlive
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = "Keep your business buzzing.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = BazaarOliveMuted
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -115,13 +117,13 @@ fun LoginScreen(
                 Text(
                     text = "Welcome back",
                     style = MaterialTheme.typography.displayMedium,
-                    color = BazaarOlive
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Sign in to check your Online Presence Score and weekly marketing plan.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = BazaarOliveMuted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -140,7 +142,10 @@ fun LoginScreen(
                         },
                         label = { Text("Business Email") },
                         leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -164,7 +169,10 @@ fun LoginScreen(
                             }
                         },
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -250,7 +258,7 @@ fun RegisterScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BazaarCream)
+            .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -266,13 +274,13 @@ fun RegisterScreen(
                 Text(
                     text = "Create your account",
                     style = MaterialTheme.typography.displayMedium,
-                    color = BazaarOlive
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Set up BazaarBuzz for your shop, cafe, studio, or local service.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = BazaarOliveMuted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -293,6 +301,10 @@ fun RegisterScreen(
                         placeholder = { Text("e.g., Maya Lin") },
                         leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("register_name_input")
@@ -307,7 +319,10 @@ fun RegisterScreen(
                         label = { Text("Business Email") },
                         placeholder = { Text("you@yourbusiness.com") },
                         leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -331,6 +346,10 @@ fun RegisterScreen(
                             }
                         },
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next
+                        ),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -346,6 +365,10 @@ fun RegisterScreen(
                         label = { Text("Confirm Password") },
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -389,7 +412,7 @@ fun RegisterScreen(
                 Text(
                     text = "Already registered?",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = BazaarOliveMuted
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(
                     onClick = onNavigateToLogin,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -38,6 +39,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.LocalBazaarRepository
@@ -117,12 +121,12 @@ fun BusinessOnboardingScreen(
                             Text(
                                 text = "Set up your business",
                                 style = MaterialTheme.typography.headlineLarge,
-                                color = BazaarOlive
+                                color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
                                 text = "Powers your Presence Score & Studio tone",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BazaarOliveMuted
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         TextButton(
@@ -164,12 +168,12 @@ fun BusinessOnboardingScreen(
                         Text(
                             text = "Profile Completion",
                             style = MaterialTheme.typography.titleSmall,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "${draftProfile.completionPercentage}%",
                             style = MaterialTheme.typography.titleMedium,
-                            color = BazaarOlive
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -179,7 +183,7 @@ fun BusinessOnboardingScreen(
                             .fillMaxWidth()
                             .height(8.dp)
                             .clip(MaterialTheme.shapes.small),
-                        color = BazaarOlive,
+                        color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surface
                     )
                 }
@@ -197,6 +201,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Business Name *") },
                             placeholder = { Text("e.g., Sunnyside Roastery & Bakehouse") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("onboarding_business_name_input")
@@ -232,6 +240,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Neighborhood & City *") },
                             placeholder = { Text("e.g., Maple District, Austin") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("onboarding_city_input")
@@ -247,6 +259,10 @@ fun BusinessOnboardingScreen(
                             placeholder = { Text("Describe your products, vibe, or story (15+ chars)") },
                             minLines = 3,
                             maxLines = 4,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("onboarding_description_input")
@@ -264,6 +280,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Target Customers") },
                             placeholder = { Text("e.g., Neighborhood families, students & coffee lovers") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("onboarding_audience_input")
@@ -275,6 +295,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Instagram / Website Handle") },
                             placeholder = { Text("e.g., @sunnysideroastery") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -284,6 +308,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Operating Hours") },
                             placeholder = { Text("e.g., Tue–Sun, 7:00 AM – 4:00 PM") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -293,6 +321,10 @@ fun BusinessOnboardingScreen(
                             label = { Text("Customer Phone") },
                             placeholder = { Text("e.g., (512) 555-0194") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Done
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

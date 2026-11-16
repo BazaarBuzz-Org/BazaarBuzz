@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -79,7 +80,7 @@ fun BazaarBuzzApp(
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavigationRail) {
                     NavigationRail(
-                        containerColor = BazaarCreamSurface
+                        containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         BottomNavTab.entries.forEach { tab ->
                             val selected = currentRoute == tab.route
@@ -94,11 +95,11 @@ fun BazaarBuzzApp(
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = BazaarOlive,
-                                    selectedTextColor = BazaarOlive,
-                                    indicatorColor = BazaarYellow,
-                                    unselectedIconColor = BazaarOliveMuted,
-                                    unselectedTextColor = BazaarOliveMuted
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)
                             )
