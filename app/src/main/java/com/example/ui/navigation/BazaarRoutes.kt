@@ -19,6 +19,7 @@ object BazaarRoutes {
     const val DASHBOARD = "dashboard"
     const val PRESENCE_SCORE = "presence_score"
     const val CONTENT_STUDIO = "content_studio"
+    const val POSTER_STUDIO = "poster_studio"
     const val PLANNER = "planner"
     const val SAVED_POSTS = "saved_posts"
     const val ANALYTICS = "analytics"

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -80,6 +81,7 @@ fun ContentStudioScreen(
     onSelectScheduleDate: (BazaarDate) -> Unit,
     onSelectScheduleTime: (String) -> Unit,
     onGenerate: (isRegenerate: Boolean) -> Unit,
+    onOpenPosterStudio: (topic: String) -> Unit = {},
     onUpdateGeneratedDraft: (title: String?, caption: String?, hashtags: String?, visualPrompt: String?) -> Unit,
     onSaveDraft: (scheduleImmediately: Boolean) -> Unit,
     onCopiedMessage: (String) -> Unit,
@@ -511,6 +513,16 @@ fun ContentStudioScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        SecondaryOutlinedButton(
+                            text = "Design Poster for this Draft",
+                            icon = Icons.Filled.Image,
+                            testTag = "studio_to_poster_button",
+                            onClick = { onOpenPosterStudio(draft.title.ifBlank { input.productDescription }) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 

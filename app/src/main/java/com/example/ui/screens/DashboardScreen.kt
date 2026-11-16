@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
@@ -45,6 +46,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PlatformBadge
 import com.example.ui.components.PostStatusBadge
 import com.example.ui.components.PresenceScoreGauge
+import com.example.ui.components.PrimaryActionButton
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BazaarBlue
@@ -61,6 +63,7 @@ fun DashboardScreen(
     state: BazaarUiState,
     onOpenPresenceScore: () -> Unit,
     onOpenContentStudio: () -> Unit,
+    onOpenPosterStudio: () -> Unit = {},
     onOpenPlanner: () -> Unit,
     onOpenSavedPosts: () -> Unit,
     onOpenAnalytics: () -> Unit,
@@ -336,6 +339,49 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Dedicated AI Poster Studio Card
+            item {
+                BazaarCard(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            StatusPill(
+                                label = "POSTER STUDIO",
+                                containerColor = BazaarYellow,
+                                contentColor = BazaarOlive,
+                                icon = Icons.Filled.Image
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "AI Poster & Flyer Studio",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BazaarOlive
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Render multi-format graphics (1:1, 4:5, 9:16, 3:4) with Gemini design concepts.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BazaarOliveMuted
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    PrimaryActionButton(
+                        text = "Open Poster Studio",
+                        icon = Icons.Filled.Image,
+                        testTag = "dashboard_open_poster_studio_button",
+                        onClick = onOpenPosterStudio,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.UUID
 import com.example.domain.GeminiContentService
 import com.example.domain.GeminiHealthStatus
 
@@ -363,6 +364,33 @@ class BazaarBuzzViewModel(
                     visualPrompt = visualPrompt ?: current.draft.visualPrompt
                 )
             )
+        }
+    }
+
+    fun savePosterPost(
+        postId: String = UUID.randomUUID().toString(),
+        posterPath: String,
+        title: String,
+        caption: String
+    ) {
+        val bizName = uiState.value.businessProfile.businessName.ifBlank { "Local Business" }
+        val post = MarketingPost(
+            id = postId,
+            title = title.ifBlank { "Promotional Poster" },
+            caption = caption,
+            hashtags = "#${bizName.replace(" ", "")} #Promotion #BazaarBuzz",
+            platform = SocialPlatform.INSTAGRAM,
+            contentType = ContentType.PROMOTIONAL_POST,
+            scheduledDate = null,
+            scheduledTime = "Unscheduled",
+            status = PostStatus.READY,
+            isSaved = true,
+            isDemonstrationItem = false,
+            posterLocalPath = posterPath
+        )
+        viewModelScope.launch {
+            repository.addOrUpdatePost(post)
+            showMessage("Poster saved to your Saved Posts library!")
         }
     }
 

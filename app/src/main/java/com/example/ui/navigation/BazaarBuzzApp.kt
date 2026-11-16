@@ -42,6 +42,7 @@ import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.PresenceScoreScreen
 import com.example.ui.screens.RegisterScreen
 import com.example.ui.screens.SavedPostsScreen
+import com.example.ui.screens.PosterStudioScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.BazaarBuzzTheme
@@ -228,6 +229,9 @@ fun BazaarBuzzApp(
                                 onOpenContentStudio = {
                                     navigateToBottomTab(navController, BazaarRoutes.CONTENT_STUDIO)
                                 },
+                                onOpenPosterStudio = {
+                                    navController.navigate(BazaarRoutes.POSTER_STUDIO)
+                                },
                                 onOpenPlanner = {
                                     navigateToBottomTab(navController, BazaarRoutes.PLANNER)
                                 },
@@ -281,9 +285,28 @@ fun BazaarBuzzApp(
                                 onSelectScheduleDate = viewModel::updateCreateScheduleDate,
                                 onSelectScheduleTime = viewModel::updateCreateScheduleTime,
                                 onGenerate = viewModel::generateContent,
+                                onOpenPosterStudio = { topic ->
+                                    viewModel.updateStudioProductDescription(topic)
+                                    navController.navigate(BazaarRoutes.POSTER_STUDIO)
+                                },
                                 onUpdateGeneratedDraft = viewModel::updateGeneratedDraftContent,
                                 onSaveDraft = viewModel::saveGeneratedDraft,
                                 onCopiedMessage = viewModel::showMessage
+                            )
+                        }
+
+                        // Poster Studio (Dedicated Mandatory Screen)
+                        composable(BazaarRoutes.POSTER_STUDIO) {
+                            PosterStudioScreen(
+                                profile = uiState.businessProfile,
+                                initialTopic = uiState.studioInput.productDescription,
+                                onNavigateBack = { navController.popBackStack() },
+                                onSavePosterToLibrary = { postId, posterPath, title, caption ->
+                                    viewModel.savePosterPost(postId, posterPath, title, caption)
+                                    navController.navigate(BazaarRoutes.SAVED_POSTS) {
+                                        popUpTo(BazaarRoutes.POSTER_STUDIO) { inclusive = true }
+                                    }
+                                }
                             )
                         }
 

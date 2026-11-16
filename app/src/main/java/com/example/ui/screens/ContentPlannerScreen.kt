@@ -45,11 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import java.io.File
 import com.example.model.BazaarDate
 import com.example.model.MarketingPost
 import com.example.ui.components.AccentActionButton
@@ -129,8 +133,11 @@ fun ContentPlannerScreen(
 
             item {
                 BackendNoticeBanner(
-                    title = "Local Demonstration Planner",
-                    description = "Calendar edits work locally. Cloud Firestore multi-device sync will be wired in Phase 2."
+                    title = if (state.userAccount.isSignedIn) "Cloud Sync Active" else "Local Demonstration Planner",
+                    description = if (state.userAccount.isSignedIn)
+                        "All scheduled posts and status changes sync securely to Cloud Firestore."
+                    else
+                        "Sign in to automatically sync your scheduled campaigns across all your team's devices."
                 )
             }
 
@@ -493,6 +500,26 @@ private fun PlannedPostCard(
             style = MaterialTheme.typography.bodySmall,
             color = BazaarOliveMuted
         )
+
+        val posterFile = post.posterLocalPath?.let { File(it) }
+        if (posterFile != null && posterFile.exists()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFEDE8DF)),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = posterFile,
+                    contentDescription = "Associated Marketing Poster",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 

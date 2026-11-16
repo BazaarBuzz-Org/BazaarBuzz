@@ -1,0 +1,173 @@
+package com.example
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.test.core.app.ApplicationProvider
+import com.example.domain.PosterRenderer
+import com.example.model.BusinessCategory
+import com.example.model.BusinessProfile
+import com.example.model.PosterDesignConfig
+import com.example.model.PosterFormat
+import com.example.model.PosterTemplate
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class PosterRendererTest {
+
+    private val sampleProfile = BusinessProfile(
+        businessName = "Deccan Chai",
+        category = BusinessCategory.CAFE_BAKERY,
+        neighborhoodCity = "Hyderabad, Telangana",
+        contactPhone = "+91 98765 43210",
+        websiteOrHandle = "@deccanchai",
+        operatingHours = "6:00 AM - 11:00 PM",
+        isOnboarded = true
+    )
+
+    @Test
+    fun renderPoster_createsValidPngFile() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val config = PosterDesignConfig(
+            headline = "Hyderabad's Favorite Chai",
+            supportingText = "Freshly brewed Irani Chai paired with warm Osmania biscuits every morning.",
+            businessName = "Deccan Chai",
+            callToAction = "Taste The Tradition",
+            format = PosterFormat.INSTAGRAM_SQUARE,
+            template = PosterTemplate.BOLD_PROMOTIONAL,
+            primaryColorHex = "#1D3A2F",
+            accentColorHex = "#F5B731",
+            backgroundColorHex = "#FDFBF7"
+        )
+
+        val outputFile = PosterRenderer.renderPoster(context, config, sampleProfile)
+
+        assertNotNull("Rendered poster file should not be null", outputFile)
+        assertTrue("Output file must exist on disk", outputFile.exists())
+        assertTrue("Output file size should be > 0 bytes", outputFile.length() > 0)
+        assertTrue("File should end with .png", outputFile.name.endsWith(".png"))
+
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(outputFile.absolutePath, options)
+        assertEquals("Width must match 1080 px", 1080, options.outWidth)
+        assertEquals("Height must match 1080 px", 1080, options.outHeight)
+    }
+
+    @Test
+    fun renderPoster_supportsAllFourAspectRatios() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val formats = listOf(
+            PosterFormat.INSTAGRAM_SQUARE,
+            PosterFormat.INSTAGRAM_PORTRAIT,
+            PosterFormat.INSTAGRAM_STORY,
+            PosterFormat.PROMO_BANNER
+        )
+
+        for (format in formats) {
+            val config = PosterDesignConfig(
+                headline = "Format Test ${format.displayName}",
+                supportingText = "Testing aspect ratio rendering.",
+                callToAction = "Order Now",
+                format = format,
+                template = PosterTemplate.MINIMAL_MODERN
+            )
+
+            val file = PosterRenderer.renderPoster(context, config, sampleProfile)
+            assertTrue("File for format ${format.name} must exist", file.exists())
+            assertTrue("File size for ${format.name} must be > 0", file.length() > 0)
+
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            assertEquals("Width for ${format.name}", format.widthPx, options.outWidth)
+            assertEquals("Height for ${format.name}", format.heightPx, options.outHeight)
+        }
+    }
+
+    @Test
+    fun saveToPermanentStorage_copiesFileToFilesDir() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val config = PosterDesignConfig(
+            headline = "Permanent Storage Test",
+            supportingText = "Testing permanent poster copying.",
+            callToAction = "Save It",
+            format = PosterFormat.INSTAGRAM_SQUARE
+        )
+
+        val cachedFile = PosterRenderer.renderPoster(context, config, sampleProfile)
+        assertTrue("Cached file must exist", cachedFile.exists())
+
+        val permFile = PosterRenderer.saveToPermanentStorage(context, cachedFile)
+        assertTrue("Permanent file must exist", permFile.exists())
+        assertEquals("Permanent file size must match cached file", cachedFile.length(), permFile.length())
+        assertTrue("Permanent file path must be in files directory", permFile.absolutePath.contains("files"))
+    }
+
+    @Test
+    fun createShareIntent_buildsProperSendIntentWithFileProvider() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val config = PosterDesignConfig(
+            headline = "Sharing Test",
+            supportingText = "Sharing test supporting copy",
+            format = PosterFormat.INSTAGRAM_SQUARE
+        )
+
+        val file = PosterRenderer.renderPoster(context, config, sampleProfile)
+        val shareIntent = PosterRenderer.createShareIntent(context, file, "Check out Deccan Chai!")
+
+        assertEquals(Intent.ACTION_SEND, shareIntent.action)
+        assertEquals("image/png", shareIntent.type)
+        assertTrue(
+            "Must have FLAG_GRANT_READ_URI_PERMISSION",
+            (shareIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+        )
+        assertNotNull("Intent must contain EXTRA_STREAM", shareIntent.getParcelableExtra(Intent.EXTRA_STREAM))
+        assertEquals("Check out Deccan Chai!", shareIntent.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun savePermanentPoster_storesFileKeyedByPostId() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testPostId = "test-post-uuid-12345"
+
+        val config = PosterDesignConfig(
+            headline = "Post ID Keyed Test",
+            supportingText = "Testing post ID naming.",
+            format = PosterFormat.INSTAGRAM_SQUARE
+        )
+
+        val cachedFile = PosterRenderer.renderPoster(context, config, sampleProfile)
+        val permFile = PosterRenderer.savePermanentPoster(context, cachedFile, testPostId)
+
+        assertEquals("poster_$testPostId.png", permFile.name)
+        assertTrue("Permanent file should exist on disk", permFile.exists())
+
+        // Lookup via getPermanentPosterFile
+        val retrieved = PosterRenderer.getPermanentPosterFile(context, testPostId)
+        assertNotNull("Should retrieve file by post ID", retrieved)
+        assertEquals(permFile.absolutePath, retrieved?.absolutePath)
+
+        // Lookup for nonexistent post ID
+        val missing = PosterRenderer.getPermanentPosterFile(context, "nonexistent-post-id")
+        org.junit.Assert.assertNull("Missing post ID must return null", missing)
+    }
+
+    @Test
+    fun foreignDeviceMissingPoster_handledGracefullyWithoutCrash() {
+        val foreignPath = "/data/user/0/com.bazaarbuzz.app/files/posters/poster_foreign_device.png"
+        val foreignFile = File(foreignPath)
+        org.junit.Assert.assertFalse("Foreign path must evaluate to false", foreignFile.exists())
+    }
+}

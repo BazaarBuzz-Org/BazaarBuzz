@@ -11,7 +11,9 @@ import com.example.model.MarketingPost
 import com.example.model.PostStatus
 import com.example.model.SocialPlatform
 import com.example.model.UserAccount
+import com.example.domain.PosterRenderer
 import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Production Firebase repository for BazaarBuzz:
@@ -445,7 +448,12 @@ class FirebaseBazaarRepository(
             val contentTypeStr = doc.getString("contentType") ?: ContentType.PROMOTIONAL_POST.name
             val statusStr = doc.getString("status") ?: PostStatus.DRAFT.name
             val isSaved = doc.getBoolean("isSaved") ?: true
-            val posterLocalPath = doc.getString("posterLocalPath")
+            // Resolve device-local poster file (checked by postId, with safe legacy fallback if file exists locally)
+            val localPosterFile = runCatching {
+                val ctx = FirebaseApp.getInstance().applicationContext
+                PosterRenderer.getPermanentPosterFile(ctx, doc.id)
+            }.getOrNull() ?: doc.getString("posterLocalPath")?.let { File(it) }?.takeIf { it.exists() }
+            val posterLocalPath = localPosterFile?.absolutePath
             val scheduledTime = doc.getString("scheduledTime") ?: "Unscheduled"
 
             val year = doc.getLong("scheduledYear")?.toInt()
@@ -504,7 +512,7 @@ class FirebaseBazaarRepository(
             "scheduledTime" to post.scheduledTime,
             "status" to post.status.name,
             "isSaved" to post.isSaved,
-            "posterLocalPath" to post.posterLocalPath,
+            // Note: posterLocalPath is deliberately excluded from Firestore writes to preserve device-local storage isolation
             "updatedAt" to System.currentTimeMillis()
         )
 
