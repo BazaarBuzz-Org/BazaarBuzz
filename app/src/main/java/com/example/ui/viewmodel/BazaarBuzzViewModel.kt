@@ -366,8 +366,8 @@ class BazaarBuzzViewModel(
         }
     }
 
-    suspend fun checkGeminiHealth(): GeminiHealthStatus {
-        return geminiService.checkGeminiHealth()
+    suspend fun checkGeminiHealth(forceRefresh: Boolean = false): GeminiHealthStatus {
+        return geminiService.checkGeminiHealth(forceRefresh)
     }
 
     fun saveGeneratedDraft(scheduleImmediately: Boolean = false) {

@@ -51,10 +51,28 @@ class GeminiContentServiceTest {
     }
 
     @Test
-    fun `verify model configuration IDs are current`() {
-        assertEquals("gemini-2.5-flash", GeminiContentService.PRIMARY_MODEL)
-        assertEquals("gemini-2.0-flash", GeminiContentService.FALLBACK_MODEL)
-        assertEquals("gemini-1.5-flash", GeminiContentService.LEGACY_FALLBACK_MODEL)
+    fun `verify model configuration IDs are current and retired models removed`() {
+        // Current official GA models for Firebase AI Logic (Gemini Developer API)
+        assertEquals("gemini-3.8-flash", GeminiContentService.PRIMARY_MODEL)
+        assertEquals("gemini-3.5-flash-lite", GeminiContentService.FALLBACK_MODEL)
+
+        // Verify retired models are NOT used
+        org.junit.Assert.assertNotEquals("gemini-2.0-flash", GeminiContentService.PRIMARY_MODEL)
+        org.junit.Assert.assertNotEquals("gemini-2.0-flash", GeminiContentService.FALLBACK_MODEL)
+        org.junit.Assert.assertNotEquals("gemini-1.5-flash", GeminiContentService.PRIMARY_MODEL)
+        org.junit.Assert.assertNotEquals("gemini-1.5-flash", GeminiContentService.FALLBACK_MODEL)
+        org.junit.Assert.assertNotEquals("gemini-2.5-flash", GeminiContentService.PRIMARY_MODEL)
+        org.junit.Assert.assertNotEquals("gemini-2.5-flash", GeminiContentService.FALLBACK_MODEL)
+    }
+
+    @Test
+    fun `health check returns unavailable when Firebase is uninitialized without crashing`() = kotlinx.coroutines.runBlocking {
+        // In local JVM test environment without initialized FirebaseApp, health probe
+        // must gracefully report Unavailable with the exact error message instead of crashing
+        val status = service.checkGeminiHealth(forceRefresh = true)
+        assertTrue("Status must be Unavailable when Firebase is uninitialized", status is com.example.domain.GeminiHealthStatus.Unavailable)
+        val unavailable = status as com.example.domain.GeminiHealthStatus.Unavailable
+        assertTrue("Error reason must be populated", unavailable.reason.isNotBlank())
     }
 
     @Test

@@ -116,7 +116,7 @@ fun ContentStudioScreen(
 
             BackendNoticeBanner(
                 title = "Gemini AI Logic Engine Active",
-                description = "Structured post generation powered by Gemini (gemini-2.5-flash) via Firebase AI Logic. Automatic on-device template fallback engages if offline."
+                description = "Structured post generation powered by Gemini (gemini-3.8-flash) via Firebase AI Logic. Automatic on-device template fallback engages if offline."
             )
 
             // Platform & Content Type

@@ -36,11 +36,16 @@ class GeminiContentService {
     companion object {
         private const val TAG = "GeminiContentService"
 
-        // Currently supported fast models in Firebase AI Logic
-        const val PRIMARY_MODEL = "gemini-2.5-flash"
-        const val FALLBACK_MODEL = "gemini-2.0-flash"
-        const val LEGACY_FALLBACK_MODEL = "gemini-1.5-flash"
+        // Currently supported models in Firebase AI Logic (Gemini Developer API backend)
+        // Verified against official documentation: https://firebase.google.com/docs/ai-logic/models
+        const val PRIMARY_MODEL = "gemini-3.8-flash"
+        const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
+
+        private const val HEALTH_CHECK_CACHE_TTL_MS = 60_000L // 60 seconds
     }
+
+    private var cachedHealthStatus: GeminiHealthStatus? = null
+    private var lastHealthCheckTimestamp: Long = 0L
 
     private fun getModel(modelName: String = PRIMARY_MODEL) = runCatching {
         val app = FirebaseApp.getInstance()
@@ -52,11 +57,17 @@ class GeminiContentService {
 
     /**
      * Genuine health-check probe method for Gemini via Firebase AI Logic.
-     * Checks FirebaseApp initialization and tests model instance availability.
+     * Sends a minimal-token query ("Ping") to verify model connectivity and latency.
+     * Caches probe results for 60 seconds to avoid excessive network requests and quota drain.
      */
-    suspend fun checkGeminiHealth(): GeminiHealthStatus = withContext(Dispatchers.IO) {
+    suspend fun checkGeminiHealth(forceRefresh: Boolean = false): GeminiHealthStatus = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedHealthStatus != null && (now - lastHealthCheckTimestamp < HEALTH_CHECK_CACHE_TTL_MS)) {
+            return@withContext cachedHealthStatus!!
+        }
+
         val startTime = System.currentTimeMillis()
-        try {
+        val status = try {
             val app = FirebaseApp.getInstance()
             val ai = FirebaseAI.getInstance(app)
             val model = ai.generativeModel(PRIMARY_MODEL)
@@ -72,12 +83,28 @@ class GeminiContentService {
         } catch (e: Exception) {
             val isNetwork = e is com.google.firebase.FirebaseNetworkException ||
                     e.message?.contains("network", ignoreCase = true) == true
-            Log.w(TAG, "Gemini health probe failed: ${e.message}")
+            logWarn(TAG, "Gemini health probe failed: ${e.message}")
             GeminiHealthStatus.Unavailable(
                 e.localizedMessage ?: "Gemini service unreachable",
                 isNetwork
             )
         }
+
+        cachedHealthStatus = status
+        lastHealthCheckTimestamp = now
+        status
+    }
+
+    private fun logWarn(tag: String, message: String) {
+        try {
+            Log.w(tag, message)
+        } catch (_: Throwable) {}
+    }
+
+    private fun logError(tag: String, message: String) {
+        try {
+            Log.e(tag, message)
+        } catch (_: Throwable) {}
     }
 
     /**
@@ -95,19 +122,19 @@ class GeminiContentService {
             val response = getModel(PRIMARY_MODEL).generateContent(prompt)
             response.text?.trim() ?: ""
         } catch (ePrimary: Exception) {
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL) failed: ${ePrimary.message}. Trying fallback ($FALLBACK_MODEL)...")
+            logWarn(TAG, "Primary model ($PRIMARY_MODEL) failed: ${ePrimary.message}. Trying fallback ($FALLBACK_MODEL)...")
             try {
                 val fallbackResponse = getModel(FALLBACK_MODEL).generateContent(prompt)
                 fallbackResponse.text?.trim() ?: ""
             } catch (eFallback: Exception) {
-                Log.e(TAG, "Gemini generation failed on both models: ${eFallback.message}")
+                logError(TAG, "Gemini generation failed on both models: ${eFallback.message}")
                 // Graceful, labelled template fallback
                 return@withContext ContentTemplateComposer.composePreview(input, profile, variationIndex)
             }
         }
 
         if (rawResponseText.isBlank()) {
-            Log.w(TAG, "Gemini returned blank text. Using template fallback.")
+            logWarn(TAG, "Gemini returned blank text. Using template fallback.")
             return@withContext ContentTemplateComposer.composePreview(input, profile, variationIndex)
         }
 
@@ -329,7 +356,12 @@ BG_COLOR: [A clean light background hex like #FDFBF7 or #FFF8E1 or #F5F5F5]
             val response = getModel(PRIMARY_MODEL).generateContent(prompt)
             response.text?.trim() ?: ""
         } catch (_: Exception) {
-            ""
+            try {
+                val fallbackResponse = getModel(FALLBACK_MODEL).generateContent(prompt)
+                fallbackResponse.text?.trim() ?: ""
+            } catch (_: Exception) {
+                ""
+            }
         }
 
         var headline = "${bizName}: ${topic.take(24)}"
