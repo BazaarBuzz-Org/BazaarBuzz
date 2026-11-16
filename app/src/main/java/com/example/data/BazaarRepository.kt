@@ -27,6 +27,10 @@ interface BazaarRepository {
     suspend fun signOut()
 
     suspend fun saveBusinessProfile(profile: BusinessProfile)
+    suspend fun loadBusinessProfile(): BusinessProfile
+    suspend fun loadPosts(): List<MarketingPost>
+    suspend fun syncAuthenticatedSession(): BusinessProfile?
+
     suspend fun addOrUpdatePost(post: MarketingPost)
     suspend fun deletePost(postId: String)
     suspend fun toggleRecommendationAcknowledged(recommendationId: String)
