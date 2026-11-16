@@ -68,6 +68,7 @@ object ContentTemplateComposer {
 
         val caption = when (input.platform) {
             SocialPlatform.INSTAGRAM -> "$opening\n\nWe're spotlighting $subject.$offerLine\n\n$cta$languageNote"
+            SocialPlatform.THREADS -> "Quick update from $bizName ($neighborhood): $subject.$offerLine\n\n$cta"
             SocialPlatform.FACEBOOK -> "$opening\n\nAt $bizName, we are proud to bring $subject to $neighborhood.$offerLine\n\n$cta$languageNote"
             SocialPlatform.GOOGLE_BUSINESS -> "Update from $bizName ($neighborhood): Featured ${input.contentType.displayName.lowercase()} — $subject.$offerLine\n\n$cta"
             SocialPlatform.WHATSAPP -> "Hey neighbors! $opening Spotlighting $subject at $bizName.$offerLine $cta"
