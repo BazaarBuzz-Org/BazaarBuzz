@@ -18,3 +18,12 @@ local.properties
 debug.keystore
 /app/google-services.json
 /.idea/
+
+# Keystores & signing credentials
+*.jks
+*.keystore
+*.p12
+my-upload-key.jks
+key.properties
+keystore.properties
+release.properties
