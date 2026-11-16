@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import com.google.firebase.auth.FirebaseAuth
+import com.example.domain.GeminiContentService
+import com.example.domain.GeminiHealthStatus
 
 sealed interface StudioGenerationStatus {
     data object Idle : StudioGenerationStatus
@@ -79,7 +80,8 @@ data class BazaarUiState(
 }
 
 class BazaarBuzzViewModel(
-    private val repository: BazaarRepository = FirebaseBazaarRepository()
+    private val repository: BazaarRepository = FirebaseBazaarRepository(),
+    private val geminiService: GeminiContentService = GeminiContentService()
 ) : ViewModel() {
 
     private val studioInputFlow = MutableStateFlow(ContentStudioInput())
@@ -297,7 +299,7 @@ class BazaarBuzzViewModel(
         studioInputFlow.update { it.copy(language = language) }
     }
 
-    fun generatePreviewContent(isRegenerate: Boolean = false) {
+    fun generateContent(isRegenerate: Boolean = false) {
         val currentInput = studioInputFlow.value
         if (currentInput.productDescription.trim().length < 4) {
             studioStatusFlow.value = StudioGenerationStatus.Error(
@@ -308,33 +310,64 @@ class BazaarBuzzViewModel(
 
         viewModelScope.launch {
             studioStatusFlow.value = StudioGenerationStatus.Generating
-            delay(350)
             if (isRegenerate) variationCounter++ else variationCounter = 0
-            val draft = ContentTemplateComposer.composePreview(
-                input = currentInput,
-                profile = uiState.value.businessProfile,
-                variationIndex = variationCounter
-            )
-            val finalDraft = if (uiState.value.preferences.autoHashtagsInStudio) {
-                draft
-            } else {
-                draft.copy(hashtags = "")
+
+            try {
+                val profile = uiState.value.businessProfile
+                val draft = geminiService.generateContent(
+                    input = currentInput,
+                    profile = profile,
+                    variationIndex = variationCounter
+                )
+                val finalDraft = if (uiState.value.preferences.autoHashtagsInStudio) {
+                    draft
+                } else {
+                    draft.copy(hashtags = "")
+                }
+                if (finalDraft.isPreviewTemplate) {
+                    showMessage("Gemini unavailable — template draft shown.")
+                }
+                studioStatusFlow.value = StudioGenerationStatus.Ready(finalDraft)
+            } catch (_: Exception) {
+                val fallbackDraft = ContentTemplateComposer.composePreview(
+                    input = currentInput,
+                    profile = uiState.value.businessProfile,
+                    variationIndex = variationCounter
+                )
+                val finalDraft = if (uiState.value.preferences.autoHashtagsInStudio) {
+                    fallbackDraft
+                } else {
+                    fallbackDraft.copy(hashtags = "")
+                }
+                showMessage("Gemini unavailable — template draft shown.")
+                studioStatusFlow.value = StudioGenerationStatus.Ready(finalDraft)
             }
-            studioStatusFlow.value = StudioGenerationStatus.Ready(finalDraft)
         }
     }
 
-    fun updateGeneratedDraftContent(title: String? = null, caption: String? = null, hashtags: String? = null) {
+    fun generatePreviewContent(isRegenerate: Boolean = false) = generateContent(isRegenerate)
+
+    fun updateGeneratedDraftContent(
+        title: String? = null,
+        caption: String? = null,
+        hashtags: String? = null,
+        visualPrompt: String? = null
+    ) {
         val current = studioStatusFlow.value
         if (current is StudioGenerationStatus.Ready) {
             studioStatusFlow.value = StudioGenerationStatus.Ready(
                 current.draft.copy(
                     title = title ?: current.draft.title,
                     caption = caption ?: current.draft.caption,
-                    hashtags = hashtags ?: current.draft.hashtags
+                    hashtags = hashtags ?: current.draft.hashtags,
+                    visualPrompt = visualPrompt ?: current.draft.visualPrompt
                 )
             )
         }
+    }
+
+    suspend fun checkGeminiHealth(): GeminiHealthStatus {
+        return geminiService.checkGeminiHealth()
     }
 
     fun saveGeneratedDraft(scheduleImmediately: Boolean = false) {
@@ -497,7 +530,7 @@ class BazaarBuzzViewModel(
         val Factory: ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return BazaarBuzzViewModel(FirebaseBazaarRepository()) as T
+                return BazaarBuzzViewModel(FirebaseBazaarRepository(), GeminiContentService()) as T
             }
         }
     }

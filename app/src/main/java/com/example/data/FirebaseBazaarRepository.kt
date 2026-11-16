@@ -683,7 +683,7 @@ class FirebaseBazaarRepository(
             IntegrationStatusItem(
                 serviceName = "Gemini via Firebase AI Logic",
                 purpose = "Multilingual post & campaign creation",
-                statusLabel = "Connected • Gemini 2.0 / 1.5 Flash"
+                statusLabel = "Connected • Gemini 2.5 / 2.0 Flash"
             ),
             IntegrationStatusItem(
                 serviceName = "Poster Studio Engine",

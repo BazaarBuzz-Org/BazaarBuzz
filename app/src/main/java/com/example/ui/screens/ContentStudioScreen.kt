@@ -80,7 +80,7 @@ fun ContentStudioScreen(
     onSelectScheduleDate: (BazaarDate) -> Unit,
     onSelectScheduleTime: (String) -> Unit,
     onGenerate: (isRegenerate: Boolean) -> Unit,
-    onUpdateGeneratedDraft: (title: String?, caption: String?, hashtags: String?) -> Unit,
+    onUpdateGeneratedDraft: (title: String?, caption: String?, hashtags: String?, visualPrompt: String?) -> Unit,
     onSaveDraft: (scheduleImmediately: Boolean) -> Unit,
     onCopiedMessage: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -115,8 +115,8 @@ fun ContentStudioScreen(
             }
 
             BackendNoticeBanner(
-                title = "Local Preview Composer • Gemini Ready",
-                description = "Generating structured preview drafts locally. Live Gemini generation via Firebase AI Logic connects in Phase 2."
+                title = "Gemini AI Logic Engine Active",
+                description = "Structured post generation powered by Gemini (gemini-2.5-flash) via Firebase AI Logic. Automatic on-device template fallback engages if offline."
             )
 
             // Platform & Content Type
@@ -359,7 +359,7 @@ fun ContentStudioScreen(
             }
             // Generate Action Button
             AccentActionButton(
-                text = "Generate Preview Draft",
+                text = "Generate AI Post",
                 icon = Icons.Filled.AutoAwesome,
                 testTag = "studio_generate_button",
                 onClick = { onGenerate(false) },
@@ -377,7 +377,7 @@ fun ContentStudioScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Enter a product or service above and tap Generate Preview Draft. You can edit, copy, regenerate, and save every draft.",
+                            text = "Enter a product or service above and tap Generate AI Post. You can edit, copy, regenerate, and save every draft.",
                             style = MaterialTheme.typography.bodySmall,
                             color = BazaarOliveMuted
                         )
@@ -385,7 +385,7 @@ fun ContentStudioScreen(
                 }
 
                 StudioGenerationStatus.Generating -> {
-                    LoadingStateBanner(label = "Composing tailored preview draft...")
+                    LoadingStateBanner(label = "Gemini AI is crafting your platform-tailored post...")
                 }
 
                 is StudioGenerationStatus.Error -> {
@@ -398,6 +398,14 @@ fun ContentStudioScreen(
                         containerColor = MaterialTheme.colorScheme.surface,
                         borderColor = BazaarBlue.copy(alpha = 0.45f)
                     ) {
+                        if (draft.isPreviewTemplate) {
+                            BackendNoticeBanner(
+                                title = "Gemini unavailable — template draft shown.",
+                                description = "Offline or API unreachable. Displaying an on-device structured template draft. You can still edit, regenerate, copy, or save."
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -408,18 +416,26 @@ fun ContentStudioScreen(
                                 style = MaterialTheme.typography.titleLarge,
                                 color = BazaarOlive
                             )
-                            StatusPill(
-                                label = "Preview #${draft.variationIndex + 1}",
-                                containerColor = BazaarYellow,
-                                contentColor = BazaarOlive
-                            )
+                            if (draft.isPreviewTemplate) {
+                                StatusPill(
+                                    label = "Template #${draft.variationIndex + 1}",
+                                    containerColor = BazaarYellow,
+                                    contentColor = BazaarOlive
+                                )
+                            } else {
+                                StatusPill(
+                                    label = "✨ Gemini AI #${draft.variationIndex + 1}",
+                                    containerColor = BazaarSage,
+                                    contentColor = BazaarOlive
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedTextField(
                             value = draft.title,
-                            onValueChange = { onUpdateGeneratedDraft(it, null, null) },
+                            onValueChange = { onUpdateGeneratedDraft(it, null, null, null) },
                             label = { Text("Draft Title") },
                             singleLine = true,
                             modifier = Modifier
@@ -431,7 +447,7 @@ fun ContentStudioScreen(
 
                         OutlinedTextField(
                             value = draft.caption,
-                            onValueChange = { onUpdateGeneratedDraft(null, it, null) },
+                            onValueChange = { onUpdateGeneratedDraft(null, it, null, null) },
                             label = { Text("Generated Caption (Editable)") },
                             minLines = 5,
                             maxLines = 9,
@@ -444,11 +460,25 @@ fun ContentStudioScreen(
 
                         OutlinedTextField(
                             value = draft.hashtags,
-                            onValueChange = { onUpdateGeneratedDraft(null, null, it) },
+                            onValueChange = { onUpdateGeneratedDraft(null, null, it, null) },
                             label = { Text("Hashtags") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (draft.visualPrompt.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = draft.visualPrompt,
+                                onValueChange = { onUpdateGeneratedDraft(null, null, null, it) },
+                                label = { Text("Visual Concept / Poster Prompt (Gemini)") },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("studio_output_visual_prompt")
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(14.dp))
 

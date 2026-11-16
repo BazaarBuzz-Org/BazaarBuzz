@@ -280,7 +280,7 @@ fun BazaarBuzzApp(
                                 onSelectLanguage = viewModel::updateStudioLanguage,
                                 onSelectScheduleDate = viewModel::updateCreateScheduleDate,
                                 onSelectScheduleTime = viewModel::updateCreateScheduleTime,
-                                onGenerate = viewModel::generatePreviewContent,
+                                onGenerate = viewModel::generateContent,
                                 onUpdateGeneratedDraft = viewModel::updateGeneratedDraftContent,
                                 onSaveDraft = viewModel::saveGeneratedDraft,
                                 onCopiedMessage = viewModel::showMessage

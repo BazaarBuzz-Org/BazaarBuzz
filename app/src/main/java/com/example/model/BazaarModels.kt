@@ -242,7 +242,8 @@ data class GeneratedContentDraft(
     val platform: SocialPlatform,
     val contentType: ContentType,
     val variationIndex: Int,
-    val isPreviewTemplate: Boolean = true
+    val isPreviewTemplate: Boolean = true,
+    val visualPrompt: String = ""
 )
 
 enum class PostStatus(val displayName: String) {

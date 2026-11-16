@@ -87,6 +87,8 @@ object ContentTemplateComposer {
             if (input.contentType == ContentType.SEASONAL_OFFER) add("#WeekendSpecial")
         }.joinToString(" ")
 
+        val visualPrompt = "Visual Concept: High-quality product spotlight of $subject for $bizName, warm natural lighting and clean styling."
+
         return GeneratedContentDraft(
             id = UUID.randomUUID().toString(),
             title = title,
@@ -96,7 +98,8 @@ object ContentTemplateComposer {
             platform = input.platform,
             contentType = input.contentType,
             variationIndex = variationIndex,
-            isPreviewTemplate = true
+            isPreviewTemplate = true,
+            visualPrompt = visualPrompt
         )
     }
 }
