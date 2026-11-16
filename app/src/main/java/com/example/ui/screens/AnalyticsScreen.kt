@@ -231,19 +231,19 @@ fun AnalyticsScreen(
                     BazaarCard(containerColor = BazaarYellow.copy(alpha = 0.22f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column {
-                                Text("Sample Weekly Reach", style = MaterialTheme.typography.labelMedium, color = BazaarOliveMuted)
-                                Text(analytics.demoEstimatedWeeklyReach, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Weekly Reach", style = MaterialTheme.typography.labelSmall, color = BazaarOliveMuted)
+                                Text(analytics.demoEstimatedWeeklyReach, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
-                            Column {
-                                Text("Sample Engagement", style = MaterialTheme.typography.labelMedium, color = BazaarOliveMuted)
-                                Text(analytics.demoEngagementRate, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = BazaarBlue)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Engagement", style = MaterialTheme.typography.labelSmall, color = BazaarOliveMuted)
+                                Text(analytics.demoEngagementRate, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = BazaarBlue)
                             }
-                            Column {
-                                Text("Sample Map Views", style = MaterialTheme.typography.labelMedium, color = BazaarOliveMuted)
-                                Text(analytics.demoLocalSearchViews, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Map Views", style = MaterialTheme.typography.labelSmall, color = BazaarOliveMuted)
+                                Text(analytics.demoLocalSearchViews, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
                         }
 
