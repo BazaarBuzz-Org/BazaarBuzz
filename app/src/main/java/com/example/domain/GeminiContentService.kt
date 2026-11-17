@@ -95,6 +95,22 @@ class GeminiContentService {
         status
     }
 
+    private fun classifyGeminiError(e: Throwable): String {
+        val msg = e.message.orEmpty()
+        return when {
+            msg.contains("App Check", ignoreCase = true) || msg.contains("400", ignoreCase = true) ->
+                "[APP_CHECK_UNVERIFIED]"
+            msg.contains("network", ignoreCase = true) || e is java.io.IOException || e is com.google.firebase.FirebaseNetworkException ->
+                "[NETWORK_UNAVAILABLE]"
+            msg.contains("quota", ignoreCase = true) || msg.contains("429", ignoreCase = true) ->
+                "[QUOTA_EXCEEDED]"
+            msg.contains("unauthenticated", ignoreCase = true) || msg.contains("401", ignoreCase = true) ->
+                "[AUTH_REQUIRED]"
+            else ->
+                "[SERVICE_UNAVAILABLE]"
+        }
+    }
+
     private fun logWarn(tag: String, message: String) {
         try {
             Log.w(tag, message)
@@ -122,12 +138,14 @@ class GeminiContentService {
             val response = getModel(PRIMARY_MODEL).generateContent(prompt)
             response.text?.trim() ?: ""
         } catch (ePrimary: Exception) {
-            logWarn(TAG, "Primary model ($PRIMARY_MODEL) failed: ${ePrimary.message}. Trying fallback ($FALLBACK_MODEL)...")
+            val category = classifyGeminiError(ePrimary)
+            logWarn(TAG, "Primary model ($PRIMARY_MODEL) failed: $category. Trying fallback ($FALLBACK_MODEL)...")
             try {
                 val fallbackResponse = getModel(FALLBACK_MODEL).generateContent(prompt)
                 fallbackResponse.text?.trim() ?: ""
             } catch (eFallback: Exception) {
-                logError(TAG, "Gemini generation failed on both models: ${eFallback.message}")
+                val fallbackCategory = classifyGeminiError(eFallback)
+                logError(TAG, "Gemini generation failed on both models: $fallbackCategory")
                 // Graceful, labelled template fallback
                 return@withContext ContentTemplateComposer.composePreview(input, profile, variationIndex)
             }

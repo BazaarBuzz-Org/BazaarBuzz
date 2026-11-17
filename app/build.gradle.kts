@@ -73,6 +73,11 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
+    create("releaseDemo") {
+      initWith(buildTypes.getByName("release"))
+      matchingFallbacks += listOf("release")
+      signingConfig = signingConfigs.getByName("release")
+    }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -141,6 +146,7 @@ dependencies {
   // implementation(libs.firebase.appcheck.recaptcha)
   debugImplementation(libs.firebase.appcheck.debug)
   releaseImplementation(libs.firebase.appcheck.playintegrity)
+  add("releaseDemoImplementation", libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
