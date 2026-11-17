@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
   alias(libs.plugins.android.application)
@@ -26,11 +28,33 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      val keyPropertiesFile = rootProject.file("key.properties")
+      val keyProps = Properties().apply {
+        if (keyPropertiesFile.exists()) {
+          FileInputStream(keyPropertiesFile).use { load(it) }
+        }
+      }
+
+      val keystorePath = System.getenv("KEYSTORE_PATH")
+        ?: (findProperty("KEYSTORE_PATH") as? String)
+        ?: keyProps.getProperty("KEYSTORE_PATH")
+        ?: "${System.getProperty("user.home")}/.android-keys/bazaarbuzz-release-upload.jks"
+
       storeFile = file(keystorePath)
+
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
+        ?: (findProperty("STORE_PASSWORD") as? String)
+        ?: keyProps.getProperty("STORE_PASSWORD")
+
+      keyAlias = System.getenv("KEY_ALIAS")
+        ?: (findProperty("KEY_ALIAS") as? String)
+        ?: keyProps.getProperty("KEY_ALIAS")
+        ?: "bazaarbuzz-upload"
+
       keyPassword = System.getenv("KEY_PASSWORD")
+        ?: (findProperty("KEY_PASSWORD") as? String)
+        ?: keyProps.getProperty("KEY_PASSWORD")
+        ?: storePassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
