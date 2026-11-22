@@ -170,4 +170,78 @@ class PosterRendererTest {
         val foreignFile = File(foreignPath)
         org.junit.Assert.assertFalse("Foreign path must evaluate to false", foreignFile.exists())
     }
+
+    @Test
+    fun renderPoster_supportsAllThreeLayoutEngines() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val engines = listOf(
+            com.example.model.PosterLayoutEngine.HERO_OFFER,
+            com.example.model.PosterLayoutEngine.EDITORIAL_MINIMALIST,
+            com.example.model.PosterLayoutEngine.BADGE_SHOWCASE
+        )
+
+        for (engine in engines) {
+            val config = PosterDesignConfig(
+                headline = "Engine Test ${engine.name}",
+                supportingText = "Testing structural layout engine differentiation.",
+                callToAction = "Claim Now",
+                format = PosterFormat.INSTAGRAM_SQUARE,
+                layoutEngine = engine,
+                offerBadgeText = "50% OFF"
+            )
+
+            val file = PosterRenderer.renderPoster(context, config, sampleProfile)
+            assertTrue("File for engine ${engine.name} must exist", file.exists())
+            assertTrue("File size for ${engine.name} must be > 0", file.length() > 0)
+
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            assertEquals(1080, options.outWidth)
+            assertEquals(1080, options.outHeight)
+        }
+    }
+
+    @Test
+    fun renderPoster_allTwelvePermutationsOfLayoutsAndFormats() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        for (engine in com.example.model.PosterLayoutEngine.entries) {
+            for (format in PosterFormat.entries) {
+                val config = PosterDesignConfig(
+                    headline = "${engine.name} on ${format.name}",
+                    supportingText = "Validating 12 permutation grid coverage.",
+                    format = format,
+                    layoutEngine = engine,
+                    offerBadgeText = "WEEKEND SPECIAL"
+                )
+                val file = PosterRenderer.renderPoster(context, config, sampleProfile)
+                assertTrue("Permutation ${engine.name}-${format.name} must produce file", file.exists())
+                assertTrue("File size must be positive", file.length() > 0)
+
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, options)
+                assertEquals("Width for ${format.name}", format.widthPx, options.outWidth)
+                assertEquals("Height for ${format.name}", format.heightPx, options.outHeight)
+            }
+        }
+    }
+
+    @Test
+    fun renderPoster_supportsAllBusinessCategoryVectorMotifs() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        for (cat in BusinessCategory.entries) {
+            val profile = sampleProfile.copy(category = cat)
+            val config = PosterDesignConfig(
+                headline = "Motif Test for ${cat.displayName}",
+                supportingText = "Vector procedural rendering test.",
+                format = PosterFormat.INSTAGRAM_SQUARE,
+                layoutEngine = com.example.model.PosterLayoutEngine.HERO_OFFER
+            )
+            val file = PosterRenderer.renderPoster(context, config, profile)
+            assertTrue("File for category ${cat.name} must exist", file.exists())
+            assertTrue("File for category ${cat.name} must have non-zero size", file.length() > 0)
+        }
+    }
 }

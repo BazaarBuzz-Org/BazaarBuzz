@@ -177,14 +177,23 @@ enum class PosterFormat(
     PROMO_BANNER("Promotional Poster (3:4)", 1080, 1440, 0.75f)
 }
 
-enum class PosterTemplate(val displayName: String) {
-    MINIMAL_MODERN("Minimal Modern"),
-    BOLD_PROMOTIONAL("Bold Promotional"),
-    ELEGANT_SALON("Elegant & Wellness"),
-    CAFE_FOOD("Café & Food Special"),
-    RETAIL_SPOTLIGHT("Retail Product"),
-    FESTIVAL_OFFER("Festival Celebration"),
-    SERVICE_EXPERT("Local Services")
+enum class PosterLayoutEngine(val displayName: String) {
+    HERO_OFFER("Hero Offer & Big Typography"),
+    EDITORIAL_MINIMALIST("Editorial Minimalist"),
+    BADGE_SHOWCASE("Badge & Showcase")
+}
+
+enum class PosterTemplate(
+    val displayName: String,
+    val defaultLayout: PosterLayoutEngine = PosterLayoutEngine.HERO_OFFER
+) {
+    MINIMAL_MODERN("Minimal Modern", PosterLayoutEngine.EDITORIAL_MINIMALIST),
+    BOLD_PROMOTIONAL("Bold Promotional", PosterLayoutEngine.HERO_OFFER),
+    ELEGANT_SALON("Elegant & Wellness", PosterLayoutEngine.EDITORIAL_MINIMALIST),
+    CAFE_FOOD("Café & Food Special", PosterLayoutEngine.BADGE_SHOWCASE),
+    RETAIL_SPOTLIGHT("Retail Product", PosterLayoutEngine.HERO_OFFER),
+    FESTIVAL_OFFER("Festival Celebration", PosterLayoutEngine.BADGE_SHOWCASE),
+    SERVICE_EXPERT("Local Services", PosterLayoutEngine.EDITORIAL_MINIMALIST)
 }
 
 data class PosterDesignConfig(
@@ -195,10 +204,34 @@ data class PosterDesignConfig(
     val callToAction: String = "",
     val format: PosterFormat = PosterFormat.INSTAGRAM_SQUARE,
     val template: PosterTemplate = PosterTemplate.MINIMAL_MODERN,
+    val layoutEngine: PosterLayoutEngine = template.defaultLayout,
     val primaryColorHex: String = "#1D3A2F",
     val accentColorHex: String = "#F5B731",
     val backgroundColorHex: String = "#F9F6F0",
+    val visualPrompt: String = "",
+    val offerBadgeText: String = "",
     val localImagePath: String? = null
+)
+
+data class PosterStudioUiState(
+    val topic: String = "",
+    val headline: String = "",
+    val supportingText: String = "",
+    val callToAction: String = "Visit Us Today",
+    val format: PosterFormat = PosterFormat.INSTAGRAM_SQUARE,
+    val template: PosterTemplate = PosterTemplate.BOLD_PROMOTIONAL,
+    val layoutEngine: PosterLayoutEngine = PosterLayoutEngine.HERO_OFFER,
+    val primaryColorHex: String = "#1D3A2F",
+    val accentColorHex: String = "#F5B731",
+    val backgroundColorHex: String = "#FDFBF7",
+    val visualPrompt: String = "",
+    val offerBadgeText: String = "SPECIAL DEAL",
+    val isAiCustomTheme: Boolean = false,
+    val aiThemeName: String = "AI Suggested Theme",
+    val isGeneratingConcept: Boolean = false,
+    val isRenderingPoster: Boolean = false,
+    val renderedPosterFile: java.io.File? = null,
+    val statusMessage: String? = null
 )
 
 enum class CampaignObjective(val displayName: String) {

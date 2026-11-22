@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -7,10 +9,12 @@ import com.example.data.BazaarRepository
 import com.example.data.FirebaseBazaarRepository
 import com.example.data.LocalBazaarRepository
 import com.example.domain.ContentTemplateComposer
+import com.example.domain.PosterRenderer
 import com.example.domain.PresenceScoringEngine
 import com.example.model.AnalyticsSnapshot
 import com.example.model.AppPreferences
 import com.example.model.BazaarDate
+import com.example.model.BusinessCategory
 import com.example.model.BusinessProfile
 import com.example.model.CampaignObjective
 import com.example.model.ContentLanguage
@@ -23,9 +27,15 @@ import com.example.model.GeneratedContentDraft
 import com.example.model.IntegrationStatusItem
 import com.example.model.MarketingPost
 import com.example.model.PostStatus
+import com.example.model.PosterDesignConfig
+import com.example.model.PosterFormat
+import com.example.model.PosterLayoutEngine
+import com.example.model.PosterStudioUiState
+import com.example.model.PosterTemplate
 import com.example.model.PresenceScoreReport
 import com.example.model.SocialPlatform
 import com.example.model.UserAccount
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +80,7 @@ data class BazaarUiState(
         demoWeeklyTrend = emptyList(),
         demoChannelMix = emptyList()
     ),
+    val posterStudioState: PosterStudioUiState = PosterStudioUiState(),
     val preferences: AppPreferences = AppPreferences(),
     val integrationChecklist: List<IntegrationStatusItem> = emptyList(),
     val snackbarMessage: String? = null
@@ -87,6 +98,7 @@ class BazaarBuzzViewModel(
 
     private val studioInputFlow = MutableStateFlow(ContentStudioInput())
     private val studioStatusFlow = MutableStateFlow<StudioGenerationStatus>(StudioGenerationStatus.Idle)
+    private val posterStudioStateFlow = MutableStateFlow(PosterStudioUiState())
     private val selectedPlannerDateFlow = MutableStateFlow(BazaarDate.today())
     private val createScheduleDateFlow = MutableStateFlow(BazaarDate.today())
     private val createScheduleTimeFlow = MutableStateFlow("10:00 AM")
@@ -95,6 +107,8 @@ class BazaarBuzzViewModel(
     )
     private val snackbarFlow = MutableStateFlow<String?>(null)
     private var variationCounter = 0
+
+    val posterStudioState: StateFlow<PosterStudioUiState> = posterStudioStateFlow
 
     private data class CoreRepoState(
         val account: UserAccount,
@@ -122,7 +136,8 @@ class BazaarBuzzViewModel(
         createScheduleDateFlow,
         createScheduleTimeFlow,
         plannerMonthYearFlow,
-        snackbarFlow
+        snackbarFlow,
+        posterStudioStateFlow
     ) { values ->
         val core = values[0] as CoreRepoState
         val studioInput = values[1] as ContentStudioInput
@@ -132,6 +147,7 @@ class BazaarBuzzViewModel(
         val createTime = values[5] as String
         val monthYear = values[6] as Pair<Int, Int>
         val snackbar = values[7] as String?
+        val posterStudio = values[8] as PosterStudioUiState
 
         val scoreReport = PresenceScoringEngine.evaluate(
             profile = core.profile,
@@ -189,6 +205,7 @@ class BazaarBuzzViewModel(
             createScheduleTime = createTime,
             plannerMonthYear = monthYear,
             analytics = analytics,
+            posterStudioState = posterStudio,
             preferences = core.preferences,
             integrationChecklist = repository.getPhaseTwoIntegrationChecklist(),
             snackbarMessage = snackbar
@@ -402,6 +419,261 @@ class BazaarBuzzViewModel(
             repository.addOrUpdatePost(post)
             showMessage("Poster saved to your Saved Posts library!")
         }
+    }
+
+    // --- AI Poster Director & Studio Control ---
+
+    fun initPosterStudioDefaults(profile: BusinessProfile, initialTopic: String, context: Context) {
+        val current = posterStudioStateFlow.value
+        if (current.headline.isNotBlank() && current.renderedPosterFile != null) {
+            // Already initialized, avoid re-rendering unless empty
+            return
+        }
+        val defaultTemplate = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> PosterTemplate.CAFE_FOOD
+            BusinessCategory.SALON_WELLNESS -> PosterTemplate.ELEGANT_SALON
+            BusinessCategory.RETAIL_BOUTIQUE -> PosterTemplate.RETAIL_SPOTLIGHT
+            BusinessCategory.HOME_SERVICES -> PosterTemplate.SERVICE_EXPERT
+            else -> PosterTemplate.BOLD_PROMOTIONAL
+        }
+        val defaultPrimary = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#3E2723"
+            BusinessCategory.SALON_WELLNESS -> "#1B4332"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#1F2937"
+            BusinessCategory.HOME_SERVICES -> "#0F172A"
+            else -> "#1D3A2F"
+        }
+        val defaultAccent = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#D4A373"
+            BusinessCategory.SALON_WELLNESS -> "#52B788"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#F59E0B"
+            BusinessCategory.HOME_SERVICES -> "#0284C7"
+            else -> "#F5B731"
+        }
+        val defaultBg = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#FAF6F0"
+            BusinessCategory.SALON_WELLNESS -> "#F7FBF8"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#FFFFFF"
+            BusinessCategory.HOME_SERVICES -> "#F8FAFC"
+            else -> "#FDFBF7"
+        }
+
+        val topic = if (current.topic.isNotBlank()) current.topic else initialTopic.ifBlank { "Weekend Special Offer" }
+        val headline = if (current.headline.isNotBlank()) current.headline else if (profile.businessName.isNotBlank()) "${profile.businessName} Special" else "Fresh Weekend Deals"
+        val supporting = if (current.supportingText.isNotBlank()) current.supportingText else "Experience our handcrafted quality. Visit us this week for exclusive local specials."
+        val cta = if (current.callToAction.isNotBlank()) current.callToAction else "Visit In-Store Today"
+
+        posterStudioStateFlow.update {
+            it.copy(
+                topic = topic,
+                headline = headline,
+                supportingText = supporting,
+                callToAction = cta,
+                template = defaultTemplate,
+                layoutEngine = defaultTemplate.defaultLayout,
+                primaryColorHex = defaultPrimary,
+                accentColorHex = defaultAccent,
+                backgroundColorHex = defaultBg
+            )
+        }
+        renderPoster(context)
+    }
+
+    fun preparePosterFromDraft(draft: GeneratedContentDraft) {
+        val profile = uiState.value.businessProfile
+        val categoryTemplate = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> PosterTemplate.CAFE_FOOD
+            BusinessCategory.SALON_WELLNESS -> PosterTemplate.ELEGANT_SALON
+            BusinessCategory.RETAIL_BOUTIQUE -> PosterTemplate.RETAIL_SPOTLIGHT
+            BusinessCategory.HOME_SERVICES -> PosterTemplate.SERVICE_EXPERT
+            else -> PosterTemplate.BOLD_PROMOTIONAL
+        }
+        val defaultPrimary = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#3E2723"
+            BusinessCategory.SALON_WELLNESS -> "#1B4332"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#1F2937"
+            BusinessCategory.HOME_SERVICES -> "#0F172A"
+            else -> "#1D3A2F"
+        }
+        val defaultAccent = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#D4A373"
+            BusinessCategory.SALON_WELLNESS -> "#52B788"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#F59E0B"
+            BusinessCategory.HOME_SERVICES -> "#0284C7"
+            else -> "#F5B731"
+        }
+        val defaultBg = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#FAF6F0"
+            BusinessCategory.SALON_WELLNESS -> "#F7FBF8"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#FFFFFF"
+            BusinessCategory.HOME_SERVICES -> "#F8FAFC"
+            else -> "#FDFBF7"
+        }
+
+        posterStudioStateFlow.update { current ->
+            current.copy(
+                topic = draft.title.ifBlank { uiState.value.studioInput.productDescription },
+                headline = draft.title.ifBlank { "${profile.businessName} Special" },
+                supportingText = draft.caption.ifBlank { "Experience our handcrafted quality. Visit us this week for exclusive local specials." },
+                callToAction = draft.callToAction.ifBlank { "Visit In-Store Today" },
+                visualPrompt = draft.visualPrompt,
+                template = categoryTemplate,
+                layoutEngine = categoryTemplate.defaultLayout,
+                primaryColorHex = defaultPrimary,
+                accentColorHex = defaultAccent,
+                backgroundColorHex = defaultBg,
+                isAiCustomTheme = false,
+                renderedPosterFile = null,
+                statusMessage = "Imported draft from AI Content Studio"
+            )
+        }
+    }
+
+    fun generatePosterConcept(topic: String, context: Context) {
+        if (posterStudioStateFlow.value.isGeneratingConcept) {
+            Log.w("BazaarBuzzViewModel", "Poster concept generation already in progress. Ignoring duplicate call.")
+            return
+        }
+        val current = posterStudioStateFlow.value
+        val effectiveTopic = topic.ifBlank { current.topic }.ifBlank { "Special Seasonal Promotion" }
+        val profile = uiState.value.businessProfile
+
+        posterStudioStateFlow.update {
+            it.copy(
+                topic = effectiveTopic,
+                isGeneratingConcept = true,
+                statusMessage = "Gemini is generating your poster concept..."
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val concept = geminiService.generatePosterConcept(
+                    topic = effectiveTopic,
+                    profile = profile,
+                    preferredFormat = posterStudioStateFlow.value.format
+                )
+                posterStudioStateFlow.update { curr ->
+                    curr.copy(
+                        headline = concept.headline,
+                        supportingText = concept.supportingText,
+                        callToAction = concept.callToAction,
+                        template = concept.template,
+                        layoutEngine = concept.layoutEngine,
+                        primaryColorHex = concept.primaryColorHex,
+                        accentColorHex = concept.accentColorHex,
+                        backgroundColorHex = concept.backgroundColorHex,
+                        offerBadgeText = concept.offerBadgeText,
+                        visualPrompt = concept.visualPrompt,
+                        isAiCustomTheme = true,
+                        aiThemeName = "AI Palette (${concept.template.displayName})",
+                        isGeneratingConcept = false,
+                        statusMessage = "AI Concept generated successfully!"
+                    )
+                }
+                // Auto re-render canvas with new concept & colors
+                renderPoster(context)
+            } catch (e: Exception) {
+                Log.e("BazaarBuzzViewModel", "Error generating poster concept: ${e.message}", e)
+                posterStudioStateFlow.update { curr ->
+                    curr.copy(
+                        isGeneratingConcept = false,
+                        statusMessage = "Gemini concept generation failed: ${e.localizedMessage ?: "Unknown error"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun renderPoster(context: Context) {
+        if (posterStudioStateFlow.value.isRenderingPoster) return
+        val profile = uiState.value.businessProfile
+        val state = posterStudioStateFlow.value
+
+        val config = PosterDesignConfig(
+            headline = state.headline.ifBlank { "${profile.businessName} Special" },
+            supportingText = state.supportingText.ifBlank { "Visit our store today for exclusive specials." },
+            businessName = profile.businessName,
+            contactInfo = profile.contactPhone.ifBlank { profile.websiteOrHandle },
+            callToAction = state.callToAction.ifBlank { "Visit Us Today" },
+            format = state.format,
+            template = state.template,
+            layoutEngine = state.layoutEngine,
+            primaryColorHex = state.primaryColorHex,
+            accentColorHex = state.accentColorHex,
+            backgroundColorHex = state.backgroundColorHex,
+            visualPrompt = state.visualPrompt,
+            offerBadgeText = state.offerBadgeText
+        )
+
+        posterStudioStateFlow.update { it.copy(isRenderingPoster = true) }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val file = PosterRenderer.renderPoster(context, config, profile)
+                posterStudioStateFlow.update {
+                    it.copy(
+                        renderedPosterFile = file,
+                        isRenderingPoster = false
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("BazaarBuzzViewModel", "Error rendering poster: ${e.message}", e)
+                posterStudioStateFlow.update {
+                    it.copy(
+                        isRenderingPoster = false,
+                        statusMessage = "Failed to render poster: ${e.localizedMessage}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun updatePosterTopic(topic: String) {
+        posterStudioStateFlow.update { it.copy(topic = topic) }
+    }
+
+    fun updatePosterHeadline(headline: String) {
+        posterStudioStateFlow.update { it.copy(headline = headline) }
+    }
+
+    fun updatePosterSupportingText(text: String) {
+        posterStudioStateFlow.update { it.copy(supportingText = text) }
+    }
+
+    fun updatePosterCallToAction(cta: String) {
+        posterStudioStateFlow.update { it.copy(callToAction = cta) }
+    }
+
+    fun updatePosterOfferBadge(badge: String) {
+        posterStudioStateFlow.update { it.copy(offerBadgeText = badge) }
+    }
+
+    fun updatePosterFormat(format: PosterFormat, context: Context) {
+        posterStudioStateFlow.update { it.copy(format = format) }
+        renderPoster(context)
+    }
+
+    fun updatePosterTemplate(template: PosterTemplate, context: Context) {
+        posterStudioStateFlow.update { it.copy(template = template, layoutEngine = template.defaultLayout) }
+        renderPoster(context)
+    }
+
+    fun updatePosterLayoutEngine(engine: PosterLayoutEngine, context: Context) {
+        posterStudioStateFlow.update { it.copy(layoutEngine = engine) }
+        renderPoster(context)
+    }
+
+    fun updatePosterPalette(primary: String, accent: String, bg: String, isAiTheme: Boolean, context: Context) {
+        posterStudioStateFlow.update {
+            it.copy(
+                primaryColorHex = primary,
+                accentColorHex = accent,
+                backgroundColorHex = bg,
+                isAiCustomTheme = isAiTheme
+            )
+        }
+        renderPoster(context)
     }
 
     suspend fun checkGeminiHealth(forceRefresh: Boolean = false): GeminiHealthStatus {

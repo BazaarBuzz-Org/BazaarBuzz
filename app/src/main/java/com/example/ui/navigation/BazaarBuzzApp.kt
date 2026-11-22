@@ -32,6 +32,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.model.GeneratedContentDraft
 import com.example.model.RecommendationTarget
 import com.example.ui.components.BazaarBottomNavBar
 import com.example.ui.screens.AnalyticsScreen
@@ -286,8 +287,8 @@ fun BazaarBuzzApp(
                                 onSelectScheduleDate = viewModel::updateCreateScheduleDate,
                                 onSelectScheduleTime = viewModel::updateCreateScheduleTime,
                                 onGenerate = viewModel::generateContent,
-                                onOpenPosterStudio = { topic ->
-                                    viewModel.updateStudioProductDescription(topic)
+                                onOpenPosterStudio = { draft ->
+                                    viewModel.preparePosterFromDraft(draft)
                                     navController.navigate(BazaarRoutes.POSTER_STUDIO)
                                 },
                                 onUpdateGeneratedDraft = viewModel::updateGeneratedDraftContent,
@@ -300,7 +301,26 @@ fun BazaarBuzzApp(
                         composable(BazaarRoutes.POSTER_STUDIO) {
                             PosterStudioScreen(
                                 profile = uiState.businessProfile,
+                                state = uiState.posterStudioState,
                                 initialTopic = uiState.studioInput.productDescription,
+                                onTopicChange = viewModel::updatePosterTopic,
+                                onHeadlineChange = viewModel::updatePosterHeadline,
+                                onSupportingTextChange = viewModel::updatePosterSupportingText,
+                                onCallToActionChange = viewModel::updatePosterCallToAction,
+                                onOfferBadgeChange = viewModel::updatePosterOfferBadge,
+                                onFormatSelect = viewModel::updatePosterFormat,
+                                onTemplateSelect = viewModel::updatePosterTemplate,
+                                onLayoutEngineSelect = viewModel::updatePosterLayoutEngine,
+                                onPaletteSelect = viewModel::updatePosterPalette,
+                                onGenerateConcept = viewModel::generatePosterConcept,
+                                onRerender = viewModel::renderPoster,
+                                onInitDefaults = { context ->
+                                    viewModel.initPosterStudioDefaults(
+                                        profile = uiState.businessProfile,
+                                        initialTopic = uiState.studioInput.productDescription,
+                                        context = context
+                                    )
+                                },
                                 onNavigateBack = { navController.popBackStack() },
                                 onSavePosterToLibrary = { postId, posterPath, title, caption ->
                                     viewModel.savePosterPost(postId, posterPath, title, caption)

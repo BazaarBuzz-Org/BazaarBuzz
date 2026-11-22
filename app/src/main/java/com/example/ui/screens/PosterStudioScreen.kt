@@ -46,17 +46,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,11 +60,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.domain.GeminiContentService
 import com.example.domain.PosterRenderer
 import com.example.model.BusinessProfile
-import com.example.model.PosterDesignConfig
 import com.example.model.PosterFormat
+import com.example.model.PosterLayoutEngine
+import com.example.model.PosterStudioUiState
 import com.example.model.PosterTemplate
 import com.example.ui.components.AccentActionButton
 import com.example.ui.components.BazaarCard
@@ -81,14 +77,14 @@ import com.example.ui.theme.BazaarCream
 import com.example.ui.theme.BazaarOlive
 import com.example.ui.theme.BazaarOliveMuted
 import com.example.ui.theme.BazaarYellow
-import kotlinx.coroutines.launch
 import java.io.File
 
 data class ColorThemeOption(
     val name: String,
     val primary: String,
     val accent: String,
-    val bg: String
+    val bg: String,
+    val isAiTheme: Boolean = false
 )
 
 val PRESET_PALETTES = listOf(
@@ -103,57 +99,45 @@ val PRESET_PALETTES = listOf(
 @Composable
 fun PosterStudioScreen(
     profile: BusinessProfile,
+    state: PosterStudioUiState,
     initialTopic: String = "",
-    onNavigateBack: () -> Unit,
-    onSavePosterToLibrary: (postId: String, posterPath: String, title: String, caption: String) -> Unit,
+    onTopicChange: (String) -> Unit = {},
+    onHeadlineChange: (String) -> Unit = {},
+    onSupportingTextChange: (String) -> Unit = {},
+    onCallToActionChange: (String) -> Unit = {},
+    onOfferBadgeChange: (String) -> Unit = {},
+    onFormatSelect: (PosterFormat, Context) -> Unit = { _, _ -> },
+    onTemplateSelect: (PosterTemplate, Context) -> Unit = { _, _ -> },
+    onLayoutEngineSelect: (PosterLayoutEngine, Context) -> Unit = { _, _ -> },
+    onPaletteSelect: (primary: String, accent: String, bg: String, isAiTheme: Boolean, Context) -> Unit = { _, _, _, _, _ -> },
+    onGenerateConcept: (topic: String, Context) -> Unit = { _, _ -> },
+    onRerender: (Context) -> Unit = {},
+    onInitDefaults: (Context) -> Unit = {},
+    onNavigateBack: () -> Unit = {},
+    onSavePosterToLibrary: (postId: String, posterPath: String, title: String, caption: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val geminiService = remember { GeminiContentService() }
 
-    var topic by remember { mutableStateOf(initialTopic.ifBlank { "Weekend Special Offer" }) }
-    var headline by remember {
-        mutableStateOf(
-            if (profile.businessName.isNotBlank()) "${profile.businessName} Special" else "Fresh Weekend Deals"
-        )
-    }
-    var supportingText by remember {
-        mutableStateOf("Experience our handcrafted quality. Visit us this week for exclusive local specials.")
-    }
-    var callToAction by remember { mutableStateOf("Visit In-Store Today") }
-    var selectedFormat by remember { mutableStateOf(PosterFormat.INSTAGRAM_SQUARE) }
-    var selectedTemplate by remember { mutableStateOf(PosterTemplate.BOLD_PROMOTIONAL) }
-    var selectedPalette by remember { mutableStateOf(PRESET_PALETTES[0]) }
-
-    var isGeneratingConcept by remember { mutableStateOf(false) }
-    var isRenderingPoster by remember { mutableStateOf(false) }
-    var renderedPosterFile by remember { mutableStateOf<File?>(null) }
-
-    fun triggerRender() {
-        scope.launch {
-            isRenderingPoster = true
-            val config = PosterDesignConfig(
-                headline = headline,
-                supportingText = supportingText,
-                businessName = profile.businessName,
-                contactInfo = profile.contactPhone.ifBlank { profile.websiteOrHandle },
-                callToAction = callToAction,
-                format = selectedFormat,
-                template = selectedTemplate,
-                primaryColorHex = selectedPalette.primary,
-                accentColorHex = selectedPalette.accent,
-                backgroundColorHex = selectedPalette.bg
-            )
-            val file = PosterRenderer.renderPoster(context, config, profile)
-            renderedPosterFile = file
-            isRenderingPoster = false
-        }
-    }
-
-    // Auto-render on first appearance
+    // Initialize defaults on appearance if not already done
     LaunchedEffect(Unit) {
-        triggerRender()
+        onInitDefaults(context)
+    }
+
+    val dynamicPalettes = remember(state.isAiCustomTheme, state.primaryColorHex, state.accentColorHex, state.backgroundColorHex) {
+        if (state.isAiCustomTheme) {
+            listOf(
+                ColorThemeOption(
+                    name = state.aiThemeName,
+                    primary = state.primaryColorHex,
+                    accent = state.accentColorHex,
+                    bg = state.backgroundColorHex,
+                    isAiTheme = true
+                )
+            ) + PRESET_PALETTES
+        } else {
+            PRESET_PALETTES
+        }
     }
 
     Scaffold(
@@ -191,11 +175,18 @@ fun PosterStudioScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            StatusPill(
-                                label = selectedFormat.displayName,
-                                containerColor = BazaarYellow,
-                                contentColor = BazaarOlive
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StatusPill(
+                                    label = state.layoutEngine.displayName.substringBefore(" &"),
+                                    containerColor = BazaarOlive,
+                                    contentColor = BazaarCream
+                                )
+                                StatusPill(
+                                    label = state.format.displayName.substringBefore(" ("),
+                                    containerColor = BazaarYellow,
+                                    contentColor = BazaarOlive
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -203,19 +194,19 @@ fun PosterStudioScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(selectedFormat.aspectRatio.coerceAtLeast(0.6f))
+                                .aspectRatio(state.format.aspectRatio.coerceAtLeast(0.5625f))
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (renderedPosterFile != null) {
+                            if (state.renderedPosterFile != null) {
                                 AsyncImage(
-                                    model = renderedPosterFile,
+                                    model = state.renderedPosterFile,
                                     contentDescription = "Rendered Marketing Poster",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit
                                 )
-                            } else if (isRenderingPoster) {
+                            } else if (state.isRenderingPoster) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -233,7 +224,7 @@ fun PosterStudioScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Preview Actions
+                        // Preview Actions: Share & Save
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -242,13 +233,13 @@ fun PosterStudioScreen(
                                 text = "Share Image",
                                 icon = Icons.Filled.Share,
                                 testTag = "poster_share_button",
-                                enabled = renderedPosterFile != null && !isRenderingPoster,
+                                enabled = state.renderedPosterFile != null && !state.isRenderingPoster,
                                 onClick = {
-                                    renderedPosterFile?.let { file ->
+                                    state.renderedPosterFile?.let { file ->
                                         val shareIntent = PosterRenderer.createShareIntent(
                                             context,
                                             file,
-                                            "$headline\n\n$supportingText\n\n$callToAction\n#${profile.businessName.replace(" ", "")}"
+                                            "${state.headline}\n\n${state.supportingText}\n\n${state.callToAction}\n#${profile.businessName.replace(" ", "")}"
                                         )
                                         context.startActivity(Intent.createChooser(shareIntent, "Share Poster via"))
                                     } ?: Toast.makeText(context, "Render poster first", Toast.LENGTH_SHORT).show()
@@ -260,9 +251,9 @@ fun PosterStudioScreen(
                                 text = "Save to Library",
                                 icon = Icons.Filled.BookmarkAdd,
                                 testTag = "poster_save_library_button",
-                                enabled = renderedPosterFile != null && !isRenderingPoster,
+                                enabled = state.renderedPosterFile != null && !state.isRenderingPoster,
                                 onClick = {
-                                    renderedPosterFile?.let { file ->
+                                    state.renderedPosterFile?.let { file ->
                                         val postId = java.util.UUID.randomUUID().toString()
                                         runCatching {
                                             PosterRenderer.savePermanentPoster(context, file, postId)
@@ -270,13 +261,13 @@ fun PosterStudioScreen(
                                             onSavePosterToLibrary(
                                                 postId,
                                                 permanentFile.absolutePath,
-                                                headline,
-                                                "$supportingText\n\n$callToAction"
+                                                state.headline,
+                                                "${state.supportingText}\n\n${state.callToAction}"
                                             )
                                         }.onFailure { error ->
                                             Toast.makeText(
                                                 context,
-                                                "Failed to save poster to device storage: ${error.localizedMessage ?: "Unknown error"}",
+                                                "Failed to save poster: ${error.localizedMessage ?: "Unknown error"}",
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         }
@@ -288,27 +279,76 @@ fun PosterStudioScreen(
                     }
                 }
 
-                // SECTION 2: AI CONCEPT GENERATION & FORMAT CONTROLS
+                // SECTION 2: AI POSTER DIRECTOR
                 item {
                     BazaarCard(contentPadding = PaddingValues(16.dp)) {
-                        Text(
-                            text = "AI Poster Director",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "AI Poster Director",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (state.isGeneratingConcept) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Describe your campaign and let Gemini suggest headlines, layouts & copy.",
+                            text = "Describe your campaign and Gemini will craft tailored headlines, themes, layouts & color palettes.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
+                        // Visual prompt context if available from Content Studio
+                        if (state.visualPrompt.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = BazaarYellow,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Art Direction Context",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = state.visualPrompt,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedTextField(
-                            value = topic,
-                            onValueChange = { topic = it },
-                            label = { Text("Campaign Subject / Offer") },
+                            value = state.topic,
+                            onValueChange = onTopicChange,
+                            label = { Text("Campaign Subject / Offer Topic") },
                             placeholder = { Text("e.g., Buy 1 Get 1 Chai, Diwali Festivity, New Weekend Menu") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
@@ -321,30 +361,52 @@ fun PosterStudioScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         AccentActionButton(
-                            text = if (isGeneratingConcept) "Generating AI Concept..." else "Generate AI Concept",
+                            text = if (state.isGeneratingConcept) "Generating AI Concept..." else "Generate AI Concept",
                             icon = Icons.Filled.AutoAwesome,
                             testTag = "poster_generate_concept_button",
-                            enabled = !isGeneratingConcept && !isRenderingPoster && topic.isNotBlank(),
-                            onClick = {
-                                scope.launch {
-                                    isGeneratingConcept = true
-                                    val concept = geminiService.generatePosterConcept(topic, profile, selectedFormat)
-                                    headline = concept.headline
-                                    supportingText = concept.supportingText
-                                    callToAction = concept.callToAction
-                                    selectedTemplate = concept.template
-                                    isGeneratingConcept = false
-                                    triggerRender()
-                                }
-                            },
+                            enabled = !state.isGeneratingConcept && !state.isRenderingPoster && state.topic.isNotBlank(),
+                            onClick = { onGenerateConcept(state.topic, context) },
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (!state.statusMessage.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = state.statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.statusMessage.contains("failed", ignoreCase = true)) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    BazaarOlive
+                                }
+                            )
+                        }
                     }
                 }
 
-                // SECTION 3: FORMAT & TEMPLATE SELECTORS
+                // SECTION 3: LAYOUT ENGINE, TEMPLATE & FORMAT CONTROLS
                 item {
                     BazaarCard(contentPadding = PaddingValues(16.dp)) {
+                        Text("Canvas Layout Engine (3 Structurally Distinct Styles)", style = MaterialTheme.typography.titleSmall)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PosterLayoutEngine.entries.forEach { engine ->
+                                FilterChip(
+                                    selected = state.layoutEngine == engine,
+                                    onClick = { onLayoutEngineSelect(engine, context) },
+                                    label = { Text(engine.displayName) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BazaarOlive,
+                                        selectedLabelColor = BazaarCream
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text("Aspect Ratio & Platform Format", style = MaterialTheme.typography.titleSmall)
                         Spacer(modifier = Modifier.height(8.dp))
                         FlowRow(
@@ -353,11 +415,8 @@ fun PosterStudioScreen(
                         ) {
                             PosterFormat.entries.forEach { format ->
                                 FilterChip(
-                                    selected = selectedFormat == format,
-                                    onClick = {
-                                        selectedFormat = format
-                                        triggerRender()
-                                    },
+                                    selected = state.format == format,
+                                    onClick = { onFormatSelect(format, context) },
                                     label = { Text(format.displayName) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = BazaarOlive,
@@ -376,11 +435,8 @@ fun PosterStudioScreen(
                         ) {
                             PosterTemplate.entries.forEach { template ->
                                 FilterChip(
-                                    selected = selectedTemplate == template,
-                                    onClick = {
-                                        selectedTemplate = template
-                                        triggerRender()
-                                    },
+                                    selected = state.template == template,
+                                    onClick = { onTemplateSelect(template, context) },
                                     label = { Text(template.displayName) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = BazaarYellow,
@@ -391,20 +447,42 @@ fun PosterStudioScreen(
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Brand Color Theme", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Brand Color Theme", style = MaterialTheme.typography.titleSmall)
+                            if (state.isAiCustomTheme) {
+                                StatusPill(
+                                    label = "AI Dynamic Colors Active",
+                                    containerColor = BazaarYellow,
+                                    contentColor = BazaarOlive
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PRESET_PALETTES.forEach { palette ->
-                                val isSelected = selectedPalette.name == palette.name
+                            dynamicPalettes.forEach { palette ->
+                                val isSelected = if (palette.isAiTheme) {
+                                    state.isAiCustomTheme
+                                } else {
+                                    !state.isAiCustomTheme && palette.primary.equals(state.primaryColorHex, ignoreCase = true)
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clickable {
-                                            selectedPalette = palette
-                                            triggerRender()
+                                            onPaletteSelect(
+                                                palette.primary,
+                                                palette.accent,
+                                                palette.bg,
+                                                palette.isAiTheme,
+                                                context
+                                            )
                                         }
                                         .semantics {
                                             this.contentDescription = "${palette.name} color palette"
@@ -413,17 +491,32 @@ fun PosterStudioScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(Color(android.graphics.Color.parseColor(palette.primary)))
+                                            .background(
+                                                runCatching { Color(android.graphics.Color.parseColor(palette.primary)) }
+                                                    .getOrDefault(BazaarOlive)
+                                            )
                                             .border(
                                                 width = if (isSelected) 3.dp else 1.dp,
-                                                color = if (isSelected) Color(android.graphics.Color.parseColor(palette.accent)) else Color.Transparent,
+                                                color = if (isSelected) {
+                                                    runCatching { Color(android.graphics.Color.parseColor(palette.accent)) }
+                                                        .getOrDefault(BazaarYellow)
+                                                } else {
+                                                    Color.Transparent
+                                                },
                                                 shape = CircleShape
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isSelected) {
+                                        if (palette.isAiTheme) {
+                                            Icon(
+                                                Icons.Filled.AutoAwesome,
+                                                contentDescription = "AI Palette",
+                                                tint = runCatching { Color(android.graphics.Color.parseColor(palette.accent)) }.getOrDefault(Color.White),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else if (isSelected) {
                                             Icon(
                                                 Icons.Filled.Check,
                                                 contentDescription = "Selected",
@@ -441,12 +534,12 @@ fun PosterStudioScreen(
                 // SECTION 4: TEXT EDITING
                 item {
                     BazaarCard(contentPadding = PaddingValues(16.dp)) {
-                        Text("Customize Poster Text", style = MaterialTheme.typography.titleSmall)
+                        Text("Customize Poster Copy & Badges", style = MaterialTheme.typography.titleSmall)
                         Spacer(modifier = Modifier.height(12.dp))
 
                         OutlinedTextField(
-                            value = headline,
-                            onValueChange = { headline = it },
+                            value = state.headline,
+                            onValueChange = onHeadlineChange,
                             label = { Text("Main Headline") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
@@ -459,8 +552,8 @@ fun PosterStudioScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         OutlinedTextField(
-                            value = supportingText,
-                            onValueChange = { supportingText = it },
+                            value = state.supportingText,
+                            onValueChange = onSupportingTextChange,
                             label = { Text("Supporting Copy / Offer Details") },
                             minLines = 3,
                             maxLines = 5,
@@ -473,17 +566,34 @@ fun PosterStudioScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        OutlinedTextField(
-                            value = callToAction,
-                            onValueChange = { callToAction = it },
-                            label = { Text("Call to Action") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Done
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = state.callToAction,
+                                onValueChange = onCallToActionChange,
+                                label = { Text("Call to Action") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Next
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            OutlinedTextField(
+                                value = state.offerBadgeText,
+                                onValueChange = onOfferBadgeChange,
+                                label = { Text("Offer Badge") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Characters,
+                                    imeAction = ImeAction.Done
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -491,8 +601,8 @@ fun PosterStudioScreen(
                             text = "Re-Render Poster",
                             icon = Icons.Filled.Refresh,
                             testTag = "poster_rerender_button",
-                            enabled = !isRenderingPoster,
-                            onClick = { triggerRender() },
+                            enabled = !state.isRenderingPoster,
+                            onClick = { onRerender(context) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

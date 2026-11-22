@@ -260,4 +260,26 @@ VISUAL_PROMPT: Fresh cup of chai
             assertTrue("Prompt must contain language instruction for ${language.name}", prompt.contains("Write"))
         }
     }
+
+    @Test
+    fun `sanitizeHexColor parses standard, 8-character, un-prefixed and verbose hex safely`() {
+        val defaultColor = "#1D3A2F"
+
+        // Standard 6-character hex with #
+        assertEquals("#1D3A2F", service.sanitizeHexColor("#1D3A2F", defaultColor))
+
+        // Standard 6-character hex without #
+        assertEquals("#1D3A2F", service.sanitizeHexColor("1D3A2F", defaultColor))
+
+        // 8-character hex with alpha
+        assertEquals("#1D3A2F88", service.sanitizeHexColor("#1D3A2F88", defaultColor))
+
+        // Verbose model output: extracts first valid 6-char hex
+        assertEquals("#3E2723", service.sanitizeHexColor("#3E2723 (espresso brown)", defaultColor))
+
+        // Malformed non-hex string safely falls back to default
+        assertEquals(defaultColor, service.sanitizeHexColor("emerald-green", defaultColor))
+        assertEquals(defaultColor, service.sanitizeHexColor("", defaultColor))
+        assertEquals(defaultColor, service.sanitizeHexColor("   ", defaultColor))
+    }
 }

@@ -17,6 +17,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.FirebaseAI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 sealed interface GeminiHealthStatus {
@@ -345,7 +346,28 @@ VISUAL_PROMPT: [Creative photography or poster design concept description for gr
     }
 
     /**
+     * Sanitizes and validates a hex color string.
+     * Extracts valid 6 or 8 character hex codes, prepends '#',
+     * or safely falls back to defaultHex.
+     */
+    fun sanitizeHexColor(hex: String, defaultHex: String): String {
+        val trimmed = hex.trim().removePrefix("#")
+        val hexPattern = Regex("^[0-9a-fA-F]{6}$|^[0-9a-fA-F]{8}$")
+        if (hexPattern.matches(trimmed)) {
+            return "#$trimmed"
+        }
+        val match = Regex("[0-9a-fA-F]{6}").find(trimmed)
+        if (match != null) {
+            return "#${match.value}"
+        }
+        return defaultHex
+    }
+
+    /**
      * Generates a poster visual concept via Gemini design intelligence.
+     * Features per-model timeout guards (25s) to prevent unbounded hangs,
+     * diagnostic error classification, robust hex color sanitization,
+     * and category-tailored aesthetic defaults.
      */
     suspend fun generatePosterConcept(
         topic: String,
@@ -364,27 +386,71 @@ Generate a high-impact poster concept. Provide:
 HEADLINE: [Punchy 3-6 word main headline]
 BODY: [1-2 concise sentences highlighting the offer or value]
 CTA: [Action-oriented call to action like "Visit Today", "Taste The Freshness", "Claim 20% Off"]
+OFFER_BADGE: [Short 2-3 word badge like "SPECIAL DEAL", "BUY 1 GET 1", "20% OFF", "FRESH DAILY"]
 TEMPLATE: [Choose ONE from: MINIMAL_MODERN, BOLD_PROMOTIONAL, ELEGANT_SALON, CAFE_FOOD, RETAIL_SPOTLIGHT, FESTIVAL_OFFER, SERVICE_EXPERT]
-PRIMARY_COLOR: [A dark hex color like #1D3A2F or #8B0000 or #1A237E]
-ACCENT_COLOR: [A bright accent hex color like #F5B731 or #00E676 or #FF9100]
-BG_COLOR: [A clean light background hex like #FDFBF7 or #FFF8E1 or #F5F5F5]
+PRIMARY_COLOR: [A rich dark hex color like #1D3A2F or #3E2723 or #1A237E or #8B0000]
+ACCENT_COLOR: [A vibrant accent hex color like #F5B731 or #D4A373 or #00E676 or #FF9100]
+BG_COLOR: [A clean light background hex like #FDFBF7 or #FAF6F0 or #FFF8E1 or #F8FAFC]
+VISUAL_PROMPT: [Creative art direction describing background elements and motifs]
 """.trimIndent()
 
+        val timeoutMs = 25_000L
         val rawText = try {
-            val response = getModel(PRIMARY_MODEL).generateContent(prompt)
-            response.text?.trim() ?: ""
-        } catch (_: Exception) {
+            logWarn(TAG, "Requesting poster concept from primary model ($PRIMARY_MODEL)...")
+            val primaryJob = withTimeoutOrNull(timeoutMs) {
+                getModel(PRIMARY_MODEL).generateContent(prompt)
+            }
+            if (primaryJob != null) {
+                primaryJob.text?.trim() ?: ""
+            } else {
+                logWarn(TAG, "Primary model ($PRIMARY_MODEL) timed out after ${timeoutMs}ms. Trying fallback ($FALLBACK_MODEL)...")
+                val fallbackJob = withTimeoutOrNull(timeoutMs) {
+                    getModel(FALLBACK_MODEL).generateContent(prompt)
+                }
+                fallbackJob?.text?.trim() ?: ""
+            }
+        } catch (ePrimary: Exception) {
+            val primaryCat = classifyGeminiError(ePrimary)
+            logWarn(TAG, "Primary model failed: $primaryCat. Trying fallback ($FALLBACK_MODEL)...")
             try {
-                val fallbackResponse = getModel(FALLBACK_MODEL).generateContent(prompt)
-                fallbackResponse.text?.trim() ?: ""
-            } catch (_: Exception) {
+                val fallbackJob = withTimeoutOrNull(timeoutMs) {
+                    getModel(FALLBACK_MODEL).generateContent(prompt)
+                }
+                fallbackJob?.text?.trim() ?: ""
+            } catch (eFallback: Exception) {
+                val fallbackCat = classifyGeminiError(eFallback)
+                logError(TAG, "Gemini poster concept generation failed on both models: $fallbackCat")
                 ""
             }
+        }
+
+        val defaultPrimary = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#3E2723"
+            BusinessCategory.SALON_WELLNESS -> "#1B4332"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#1F2937"
+            BusinessCategory.HOME_SERVICES -> "#0F172A"
+            else -> "#1D3A2F"
+        }
+        val defaultAccent = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#D4A373"
+            BusinessCategory.SALON_WELLNESS -> "#52B788"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#F59E0B"
+            BusinessCategory.HOME_SERVICES -> "#0284C7"
+            else -> "#F5B731"
+        }
+        val defaultBg = when (profile.category) {
+            BusinessCategory.CAFE_BAKERY -> "#FAF6F0"
+            BusinessCategory.SALON_WELLNESS -> "#F7FBF8"
+            BusinessCategory.RETAIL_BOUTIQUE -> "#FFFFFF"
+            BusinessCategory.HOME_SERVICES -> "#F8FAFC"
+            else -> "#FDFBF7"
         }
 
         var headline = "${bizName}: ${topic.take(24)}"
         var body = "Handcrafted with passion for our local neighborhood. Visit us today!"
         var cta = "Visit Us Today"
+        var offerBadge = "SPECIAL DEAL"
+        var visualPrompt = "Artistic showcase of $topic for $bizName in warm authentic lighting"
         var template = when (profile.category) {
             BusinessCategory.CAFE_BAKERY -> PosterTemplate.CAFE_FOOD
             BusinessCategory.SALON_WELLNESS -> PosterTemplate.ELEGANT_SALON
@@ -392,9 +458,9 @@ BG_COLOR: [A clean light background hex like #FDFBF7 or #FFF8E1 or #F5F5F5]
             BusinessCategory.HOME_SERVICES -> PosterTemplate.SERVICE_EXPERT
             else -> PosterTemplate.BOLD_PROMOTIONAL
         }
-        var primaryColor = "#1D3A2F"
-        var accentColor = "#F5B731"
-        var bgColor = "#FDFBF7"
+        var primaryColor = defaultPrimary
+        var accentColor = defaultAccent
+        var bgColor = defaultBg
 
         for (line in rawText.lines()) {
             val trimmed = line.trim()
@@ -405,21 +471,25 @@ BG_COLOR: [A clean light background hex like #FDFBF7 or #FFF8E1 or #F5F5F5]
                     body = trimmed.substringAfter(":").trim()
                 trimmed.startsWith("CTA:", ignoreCase = true) ->
                     cta = trimmed.substringAfter(":").trim()
+                trimmed.startsWith("OFFER_BADGE:", ignoreCase = true) ->
+                    offerBadge = trimmed.substringAfter(":").trim().take(20).uppercase()
+                trimmed.startsWith("VISUAL_PROMPT:", ignoreCase = true) ->
+                    visualPrompt = trimmed.substringAfter(":").trim()
                 trimmed.startsWith("TEMPLATE:", ignoreCase = true) -> {
                     val name = trimmed.substringAfter(":").trim().uppercase()
                     template = runCatching { PosterTemplate.valueOf(name) }.getOrDefault(template)
                 }
                 trimmed.startsWith("PRIMARY_COLOR:", ignoreCase = true) -> {
                     val hex = trimmed.substringAfter(":").trim()
-                    if (hex.startsWith("#")) primaryColor = hex
+                    primaryColor = sanitizeHexColor(hex, defaultPrimary)
                 }
                 trimmed.startsWith("ACCENT_COLOR:", ignoreCase = true) -> {
                     val hex = trimmed.substringAfter(":").trim()
-                    if (hex.startsWith("#")) accentColor = hex
+                    accentColor = sanitizeHexColor(hex, defaultAccent)
                 }
                 trimmed.startsWith("BG_COLOR:", ignoreCase = true) -> {
                     val hex = trimmed.substringAfter(":").trim()
-                    if (hex.startsWith("#")) bgColor = hex
+                    bgColor = sanitizeHexColor(hex, defaultBg)
                 }
             }
         }
@@ -432,9 +502,12 @@ BG_COLOR: [A clean light background hex like #FDFBF7 or #FFF8E1 or #F5F5F5]
             callToAction = cta,
             format = preferredFormat,
             template = template,
+            layoutEngine = template.defaultLayout,
             primaryColorHex = primaryColor,
             accentColorHex = accentColor,
-            backgroundColorHex = bgColor
+            backgroundColorHex = bgColor,
+            offerBadgeText = offerBadge,
+            visualPrompt = visualPrompt
         )
     }
 }

@@ -41,6 +41,7 @@ import com.example.model.CampaignObjective
 import com.example.model.ContentLanguage
 import com.example.model.ContentTone
 import com.example.model.ContentType
+import com.example.model.GeneratedContentDraft
 import com.example.model.SocialPlatform
 import com.example.ui.components.AccentActionButton
 import com.example.ui.components.BackendNoticeBanner
@@ -84,7 +85,7 @@ fun ContentStudioScreen(
     onSelectScheduleDate: (BazaarDate) -> Unit,
     onSelectScheduleTime: (String) -> Unit,
     onGenerate: (isRegenerate: Boolean) -> Unit,
-    onOpenPosterStudio: (topic: String) -> Unit = {},
+    onOpenPosterStudio: (GeneratedContentDraft) -> Unit = {},
     onUpdateGeneratedDraft: (title: String?, caption: String?, hashtags: String?, visualPrompt: String?) -> Unit,
     onSaveDraft: (scheduleImmediately: Boolean) -> Unit,
     onCopiedMessage: (String) -> Unit,
@@ -532,7 +533,7 @@ fun ContentStudioScreen(
                             text = "Design Poster for this Draft",
                             icon = Icons.Filled.Image,
                             testTag = "studio_to_poster_button",
-                            onClick = { onOpenPosterStudio(draft.title.ifBlank { input.productDescription }) },
+                            onClick = { onOpenPosterStudio(draft) },
                             modifier = Modifier.fillMaxWidth()
                         )
 
