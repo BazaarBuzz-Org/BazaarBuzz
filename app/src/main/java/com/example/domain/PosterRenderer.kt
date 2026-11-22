@@ -535,13 +535,33 @@ object PosterRenderer {
             style = Paint.Style.STROKE
             strokeWidth = 3.5f
         }
+        val maxBtnWidth = w - 160f
         val ctaTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
-            textSize = 34f
+            textSize = 30f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        val btnWidth = ctaTextPaint.measureText(cta) + 90f
+
+        val maxTextWidth = maxBtnWidth - 80f
+        var currentFontSize = 30f
+        while (currentFontSize >= 20f && ctaTextPaint.measureText(cta) > maxTextWidth) {
+            currentFontSize -= 2f
+            ctaTextPaint.textSize = currentFontSize
+        }
+
+        val displayedCta = if (ctaTextPaint.measureText(cta) > maxTextWidth) {
+            var truncated = cta
+            val ellipsis = "..."
+            while (truncated.isNotEmpty() && ctaTextPaint.measureText("$truncated$ellipsis") > maxTextWidth) {
+                truncated = truncated.dropLast(1).trimEnd()
+            }
+            if (truncated.isNotEmpty()) "$truncated$ellipsis" else "VISIT TODAY"
+        } else {
+            cta
+        }
+
+        val btnWidth = (ctaTextPaint.measureText(displayedCta) + 80f).coerceIn(240f, maxBtnWidth)
         val btnRect = RectF(80f, ctaTop, 80f + btnWidth, ctaBottom)
         canvas.drawRoundRect(btnRect, 14f, 14f, ctaBtnPaint)
 
@@ -550,7 +570,7 @@ object PosterRenderer {
             strokeWidth = 3.5f
         }
         canvas.drawLine(105f, btnRect.centerY(), 125f, btnRect.centerY(), dashPaint)
-        canvas.drawText(cta, 140f, btnRect.centerY() + 11f, ctaTextPaint)
+        canvas.drawText(displayedCta, 140f, btnRect.centerY() + (currentFontSize * 0.35f), ctaTextPaint)
 
         // 6. Footer (Dedicated region)
         drawFooter(canvas, w, h, footerTop, primaryColor, profile)
@@ -794,21 +814,41 @@ object PosterRenderer {
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 38f
+            textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
 
-        val textBounds = Rect()
-        textPaint.getTextBounds(cta, 0, cta.length, textBounds)
-        val buttonWidth = (textBounds.width() + 100f).coerceIn(360f, width - 140f)
+        val maxAllowedBtnWidth = width - 140f
+        val textPadding = 80f
+        val maxTextWidth = maxAllowedBtnWidth - textPadding
+
+        var currentFontSize = 34f
+        while (currentFontSize >= 22f && textPaint.measureText(cta) > maxTextWidth) {
+            currentFontSize -= 2f
+            textPaint.textSize = currentFontSize
+        }
+
+        val displayedCta = if (textPaint.measureText(cta) > maxTextWidth) {
+            var truncated = cta
+            val ellipsis = "..."
+            while (truncated.isNotEmpty() && textPaint.measureText("$truncated$ellipsis") > maxTextWidth) {
+                truncated = truncated.dropLast(1).trimEnd()
+            }
+            if (truncated.isNotEmpty()) "$truncated$ellipsis" else "VISIT TODAY"
+        } else {
+            cta
+        }
+
+        val measuredTextWidth = textPaint.measureText(displayedCta)
+        val buttonWidth = (measuredTextWidth + textPadding).coerceIn(320f, maxAllowedBtnWidth)
         val buttonHeight = bottom - top
 
         val left = (width - buttonWidth) / 2f
         val rect = RectF(left, top, left + buttonWidth, bottom)
 
         canvas.drawRoundRect(rect, buttonHeight / 2f, buttonHeight / 2f, buttonPaint)
-        canvas.drawText(cta, width / 2f, top + (buttonHeight / 2f) + 13f, textPaint)
+        canvas.drawText(displayedCta, width / 2f, top + (buttonHeight / 2f) + (currentFontSize * 0.35f), textPaint)
     }
 
     private fun drawFooter(

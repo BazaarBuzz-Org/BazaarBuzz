@@ -65,4 +65,22 @@ class PosterContentHelperTest {
         assertEquals("LIMITED TIME", PosterContentHelper.deriveOfferBadgeText("Limited edition cold brew blend"))
         assertEquals("SPECIAL DEAL", PosterContentHelper.deriveOfferBadgeText("", ""))
     }
+
+    @Test
+    fun derivePosterCallToAction_handlesLongSentenceAndDerivesPunchyAction() {
+        val longSentenceCta = "Visit us today at Artisan Roast Coffee, Hyderabad or call 123456789."
+        val result = PosterContentHelper.derivePosterCallToAction(longSentenceCta, "Special Cold Brew")
+
+        assertTrue("Poster CTA must be concise (<= 25 chars)", result.length <= 25)
+        assertFalse("Poster CTA must not contain phone numbers", result.contains("123456789"))
+        assertFalse("Poster CTA must not contain full address", result.contains("Hyderabad"))
+        assertEquals("Taste Today", result)
+
+        val offerCta = "Mention this post in-store to claim 20% discount on all retail coffee bags."
+        val resultOffer = PosterContentHelper.derivePosterCallToAction(offerCta, "20% Discount")
+        assertEquals("Claim Offer", resultOffer)
+
+        val shortCta = "Order Now"
+        assertEquals("Order Now", PosterContentHelper.derivePosterCallToAction(shortCta))
+    }
 }

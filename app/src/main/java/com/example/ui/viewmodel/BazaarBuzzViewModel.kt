@@ -519,13 +519,17 @@ class BazaarBuzzViewModel(
             topic = draft.title,
             promotionalOffer = uiState.value.studioInput.promotionalOffer
         )
+        val posterCta = PosterContentHelper.derivePosterCallToAction(
+            draftCta = draft.callToAction,
+            offerTopic = uiState.value.studioInput.productDescription
+        )
 
         posterStudioStateFlow.update { current ->
             current.copy(
                 topic = draft.title.ifBlank { uiState.value.studioInput.productDescription },
                 headline = draft.title.ifBlank { "${profile.businessName} Special" },
                 supportingText = posterSupporting,
-                callToAction = draft.callToAction.ifBlank { "Visit In-Store Today" },
+                callToAction = posterCta,
                 offerBadgeText = posterBadge,
                 visualPrompt = draft.visualPrompt,
                 template = categoryTemplate,

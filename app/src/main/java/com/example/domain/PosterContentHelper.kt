@@ -113,4 +113,35 @@ object PosterContentHelper {
             else -> "SPECIAL DEAL"
         }
     }
+
+    /**
+     * Derives a concise, punchy button CTA label (max ~25 chars) suitable for a poster action button.
+     * Replaces long sentence-style CTAs with crisp marketing action triggers while preserving
+     * short, pre-formulated button labels.
+     */
+    fun derivePosterCallToAction(draftCta: String, offerTopic: String = ""): String {
+        val trimmed = draftCta.trim()
+        // If it's already a short punchy button label (<= 25 chars) and not a sentence with contact info, keep it
+        if (trimmed.isNotBlank() && trimmed.length <= 25 &&
+            !trimmed.contains("http", ignoreCase = true) &&
+            !trimmed.contains("@") &&
+            !trimmed.contains("call ", ignoreCase = true) &&
+            !trimmed.contains("visit us today at", ignoreCase = true) &&
+            !trimmed.contains("drop by", ignoreCase = true) &&
+            !trimmed.contains("mention this post", ignoreCase = true)
+        ) {
+            return trimmed
+        }
+
+        val combined = "$trimmed $offerTopic".uppercase()
+        return when {
+            combined.contains("ORDER") -> "Order Now"
+            combined.contains("BOOK") -> "Book Appointment"
+            combined.contains("CLAIM") || combined.contains("OFFER") || combined.contains("DISCOUNT") || combined.contains("DEAL") -> "Claim Offer"
+            combined.contains("TASTE") || combined.contains("BREW") || combined.contains("COFFEE") || combined.contains("MENU") -> "Taste Today"
+            combined.contains("SHOP") || combined.contains("BUY") -> "Shop Now"
+            combined.contains("VISIT") -> "Visit Us Today"
+            else -> "Visit Us Today"
+        }
+    }
 }
