@@ -1,0 +1,116 @@
+package com.example.domain
+
+/**
+ * Utility helper for tailoring social media content into concise, poster-friendly text.
+ * Ensures social media artifacts (hashtags, link-in-bio, comment-below) are stripped
+ * while preserving the promotional offer, product essence, and call to action.
+ */
+object PosterContentHelper {
+
+    /**
+     * Derives a concise, readable supporting message (max ~130-140 chars, 1-2 punchy sentences)
+     * suitable for promotional poster typography without overflowing fixed canvas bounds.
+     */
+    fun derivePosterSupportingText(caption: String, offerTopic: String = ""): String {
+        if (caption.isBlank()) {
+            return if (offerTopic.isNotBlank()) {
+                "Enjoy our $offerTopic. Handcrafted with passion for our local community."
+            } else {
+                "Experience our handcrafted quality and authentic neighborhood service."
+            }
+        }
+
+        // 1. Remove inline and trailing hashtags
+        val textWithoutHashtags = caption.replace(Regex("#\\S+"), " ").trim()
+
+        if (textWithoutHashtags.isBlank()) {
+            return if (offerTopic.isNotBlank()) {
+                "Exclusive special: $offerTopic. Visit us today!"
+            } else {
+                "Handcrafted quality and warm service for our local neighborhood."
+            }
+        }
+
+        // 2. Break into sentences by sentence terminators or line breaks
+        val rawSentences = textWithoutHashtags.split(Regex("(?<=[.!?])\\s+|\\r?\\n+"))
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .filter { it.isNotBlank() }
+
+        // 3. Filter out sentences containing social media call-to-actions
+        val socialPatterns = listOf(
+            "link in bio",
+            "link in our bio",
+            "tap the link",
+            "comment below",
+            "tag a friend",
+            "dm us",
+            "follow us",
+            "swipe up"
+        )
+        val validSentences = rawSentences.filter { sentence ->
+            socialPatterns.none { pattern -> sentence.contains(pattern, ignoreCase = true) }
+        }
+
+        if (validSentences.isEmpty()) {
+            return if (offerTopic.isNotBlank()) {
+                "Exclusive special: $offerTopic. Visit us today!"
+            } else {
+                "Handcrafted quality and warm service for our local neighborhood."
+            }
+        }
+
+        // 4. Find if there is an explicit sentence mentioning the offer or discount
+        val offerKeywords = listOf("offer", "special", "deal", "discount", "free", "off", "save", "bogo")
+        val offerSentence = validSentences.firstOrNull { s ->
+            offerKeywords.any { kw -> s.contains(kw, ignoreCase = true) }
+        }
+
+        val firstSentence = validSentences.first()
+
+        val builder = StringBuilder()
+        if (offerSentence != null && offerSentence != firstSentence) {
+            // Prioritize first sentence (hook) + offer sentence if both fit
+            builder.append(firstSentence)
+            if (builder.length + offerSentence.length + 1 <= 140) {
+                builder.append(" ").append(offerSentence)
+            }
+        } else {
+            // Take first 1 or 2 sentences within ~140 chars
+            for (sentence in validSentences) {
+                if (builder.isEmpty()) {
+                    builder.append(sentence)
+                } else if (builder.length + sentence.length + 1 <= 140) {
+                    builder.append(" ").append(sentence)
+                } else {
+                    break
+                }
+            }
+        }
+
+        val result = builder.toString().trim()
+        return if (result.length > 140) {
+            result.take(137).trimEnd() + "..."
+        } else {
+            result
+        }
+    }
+
+    /**
+     * Derives a punchy 2-3 word badge from an offer or topic string.
+     */
+    fun deriveOfferBadgeText(topic: String, promotionalOffer: String = ""): String {
+        val text = promotionalOffer.ifBlank { topic }.trim().uppercase()
+        return when {
+            text.contains("BOGO") || text.contains("BUY 1 GET 1") || text.contains("2 FOR 1") -> "BUY 1 GET 1"
+            text.contains("50%") -> "50% OFF"
+            text.contains("20%") -> "20% OFF"
+            text.contains("FREE") -> "SPECIAL FREE"
+            text.contains("DIWALI") || text.contains("FESTIVAL") -> "FESTIVE DEAL"
+            text.contains("WEEKEND") -> "WEEKEND ONLY"
+            text.contains("FRESH") -> "FRESH DAILY"
+            text.contains("LIMITED") -> "LIMITED TIME"
+            text.isNotBlank() && text.length <= 16 -> text
+            else -> "SPECIAL DEAL"
+        }
+    }
+}

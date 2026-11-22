@@ -9,6 +9,7 @@ import com.example.data.BazaarRepository
 import com.example.data.FirebaseBazaarRepository
 import com.example.data.LocalBazaarRepository
 import com.example.domain.ContentTemplateComposer
+import com.example.domain.PosterContentHelper
 import com.example.domain.PosterRenderer
 import com.example.domain.PresenceScoringEngine
 import com.example.model.AnalyticsSnapshot
@@ -510,12 +511,22 @@ class BazaarBuzzViewModel(
             else -> "#FDFBF7"
         }
 
+        val posterSupporting = PosterContentHelper.derivePosterSupportingText(
+            caption = draft.caption,
+            offerTopic = uiState.value.studioInput.promotionalOffer.ifBlank { draft.title }
+        )
+        val posterBadge = PosterContentHelper.deriveOfferBadgeText(
+            topic = draft.title,
+            promotionalOffer = uiState.value.studioInput.promotionalOffer
+        )
+
         posterStudioStateFlow.update { current ->
             current.copy(
                 topic = draft.title.ifBlank { uiState.value.studioInput.productDescription },
                 headline = draft.title.ifBlank { "${profile.businessName} Special" },
-                supportingText = draft.caption.ifBlank { "Experience our handcrafted quality. Visit us this week for exclusive local specials." },
+                supportingText = posterSupporting,
                 callToAction = draft.callToAction.ifBlank { "Visit In-Store Today" },
+                offerBadgeText = posterBadge,
                 visualPrompt = draft.visualPrompt,
                 template = categoryTemplate,
                 layoutEngine = categoryTemplate.defaultLayout,
@@ -524,7 +535,7 @@ class BazaarBuzzViewModel(
                 backgroundColorHex = defaultBg,
                 isAiCustomTheme = false,
                 renderedPosterFile = null,
-                statusMessage = "Imported draft from AI Content Studio"
+                statusMessage = "Imported draft from AI Content Studio (poster-optimized copy)"
             )
         }
     }

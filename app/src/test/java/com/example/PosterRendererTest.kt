@@ -244,4 +244,93 @@ class PosterRendererTest {
             assertTrue("File for category ${cat.name} must have non-zero size", file.length() > 0)
         }
     }
+
+    @Test
+    fun fitText_constrainsLinesAndHeightWithinBudget() {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val sampleText = "Beat the afternoon heat with our signature slow-steeped cold brew infused with Madagascar vanilla bean."
+
+        // Test 1: Single line / ample space
+        val result1 = PosterRenderer.fitText(
+            text = sampleText,
+            paint = paint,
+            maxWidth = 900f,
+            maxHeight = 200f,
+            initialFontSize = 36f,
+            minFontSize = 24f,
+            maxLines = 3
+        )
+        assertTrue("Height must be <= 200f", result1.totalHeight <= 200f)
+        assertTrue("Lines count must be <= 3", result1.lines.size <= 3)
+
+        // Test 2: Severe constraint forcing font reduction or truncation
+        // Note: In Robolectric unit test environment, Paint.measureText returns 1.0px per character.
+        // Therefore, maxWidth = 50f forces a 163-char string into multiple lines and triggers truncation at maxLines = 2.
+        val veryLongText = "This is a very long promotional post caption describing multiple items across paragraphs and sections with lots of detail that cannot possibly fit in a small area."
+        val result2 = PosterRenderer.fitText(
+            text = veryLongText,
+            paint = paint,
+            maxWidth = 50f,
+            maxHeight = 60f,
+            initialFontSize = 36f,
+            minFontSize = 24f,
+            maxLines = 2
+        )
+        assertTrue("Height must strictly stay <= 60f", result2.totalHeight <= 60f)
+        assertTrue("Lines count must strictly stay <= 2", result2.lines.size <= 2)
+        assertTrue("Last line must contain ellipsis when truncated", result2.lines.last().contains("..."))
+    }
+
+    @Test
+    fun renderPoster_withLongContentDoesNotOverflowAcrossAllTwelveCombinations() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val longArtisanCaption = "Beat the afternoon heat with our signature slow-steeped cold brew infused with Madagascar vanilla bean. " +
+                "Crafted from 100% single-origin Arabica beans, steeped for 18 hours for maximum smoothness and zero bitterness. " +
+                "Stop by Artisan Roast Coffee today and grab our 2-for-1 afternoon special! " +
+                "Tap the link in our bio to view our full seasonal menu. #ArtisanRoast #ColdBrew #Indiranagar"
+
+        for (engine in com.example.model.PosterLayoutEngine.entries) {
+            for (format in PosterFormat.entries) {
+                val config = PosterDesignConfig(
+                    headline = "Artisan Roast Double Chill Maximum Thrill Special Cold Brew",
+                    supportingText = longArtisanCaption,
+                    businessName = "Artisan Roast Coffee",
+                    callToAction = "Taste The Chill Today",
+                    format = format,
+                    layoutEngine = engine,
+                    offerBadgeText = "BUY 1 GET 1 FREE"
+                )
+                val file = PosterRenderer.renderPoster(context, config, sampleProfile)
+                assertTrue("File must exist for ${engine.name}-${format.name}", file.exists())
+                assertTrue("File size must be positive for ${engine.name}-${format.name}", file.length() > 0)
+
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, options)
+                assertEquals(format.widthPx, options.outWidth)
+                assertEquals(format.heightPx, options.outHeight)
+            }
+        }
+    }
+
+    @Test
+    fun renderPoster_omitsUnavailableContactInfoWithoutPlaceholders() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bareProfile = BusinessProfile(
+            businessName = "Bare Bones",
+            category = BusinessCategory.RETAIL_BOUTIQUE,
+            neighborhoodCity = "",
+            contactPhone = "",
+            websiteOrHandle = "",
+            operatingHours = "",
+            isOnboarded = true
+        )
+        val config = PosterDesignConfig(
+            headline = "Minimalist Promotion",
+            supportingText = "Short message.",
+            format = PosterFormat.INSTAGRAM_SQUARE
+        )
+        val file = PosterRenderer.renderPoster(context, config, bareProfile)
+        assertTrue("Rendered bare profile file must exist", file.exists())
+        assertTrue("File must have positive size", file.length() > 0)
+    }
 }

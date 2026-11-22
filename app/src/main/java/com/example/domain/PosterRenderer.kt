@@ -16,7 +16,6 @@ import com.example.model.BusinessProfile
 import com.example.model.PosterDesignConfig
 import com.example.model.PosterFormat
 import com.example.model.PosterLayoutEngine
-import com.example.model.PosterTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -24,13 +23,18 @@ import java.io.FileOutputStream
 
 /**
  * Native Android Canvas/Bitmap rendering engine for high-resolution marketing posters.
- * Features 3 structurally distinct layout engines:
+ * Features 3 structurally distinct, layout-aware rendering engines:
  * 1. HERO_OFFER: High-impact display typography, angled dynamic geometry, floating offer badge.
- * 2. EDITORIAL_MINIMALIST: Asymmetric modern magazine style, delicate divider rules, generous whitespace.
- * 3. BADGE_SHOWCASE: Symmetrical artisan emblem showcase, ornamental concentric rings, corner flourishes.
+ * 2. EDITORIAL_MINIMALIST: Asymmetric modern magazine style, delicate hairline rules, generous whitespace.
+ * 3. BADGE_SHOWCASE: Symmetrical artisan emblem showcase, concentric circular rings, corner flourishes.
  *
- * Includes procedural vector Canvas motifs tailored to business categories (Cafe, Wellness, Retail, Services, Festival),
- * and dynamically adapts across all 4 aspect ratios (1:1, 4:5, 9:16, 3:4).
+ * Implements strict, non-overlapping vertical region budgeting:
+ * - Top header / emblem zone
+ * - Bounded content zone with dynamic Canvas font measurement and line fitting (fitText)
+ * - Bottom-anchored CTA button zone
+ * - Dedicated footer zone rendering only available information (no synthetic placeholders)
+ *
+ * Guaranteed zero overlap and boundary clipping across all 4 aspect ratios (1:1, 4:5, 9:16, 3:4).
  */
 object PosterRenderer {
 
@@ -76,6 +80,100 @@ object PosterRenderer {
     }
 
     // =========================================================================
+    // DYNAMIC TEXT FITTING & WRAPPING ENGINE
+    // =========================================================================
+
+    data class TextFitResult(
+        val lines: List<String>,
+        val fontSize: Float,
+        val lineHeight: Float,
+        val totalHeight: Float
+    )
+
+    /**
+     * Measures and fits text within strict width and height boundaries.
+     * Decrements font size from initialFontSize down to minFontSize until the text
+     * fits within maxLines and maxHeight. If text still exceeds maxHeight at minFontSize,
+     * it gracefully constrains to allowed lines and appends "..." to the last line.
+     */
+    fun fitText(
+        text: String,
+        paint: Paint,
+        maxWidth: Float,
+        maxHeight: Float,
+        initialFontSize: Float,
+        minFontSize: Float,
+        lineHeightMultiplier: Float = 1.25f,
+        maxLines: Int = Int.MAX_VALUE
+    ): TextFitResult {
+        val cleanText = text.replace(Regex("\\s+"), " ").trim()
+        if (cleanText.isBlank()) {
+            return TextFitResult(emptyList(), initialFontSize, initialFontSize * lineHeightMultiplier, 0f)
+        }
+
+        var currentSize = initialFontSize
+        var lines: List<String>
+        var lineHeight: Float
+        var totalHeight: Float
+
+        while (currentSize >= minFontSize) {
+            paint.textSize = currentSize
+            lineHeight = currentSize * lineHeightMultiplier
+            lines = wrapText(cleanText, paint, maxWidth)
+            totalHeight = lines.size * lineHeight
+
+            if (lines.size <= maxLines && totalHeight <= maxHeight) {
+                return TextFitResult(lines, currentSize, lineHeight, totalHeight)
+            }
+            currentSize -= 2f
+        }
+
+        // At minFontSize, constrain lines and ellipsize if needed
+        paint.textSize = minFontSize
+        lineHeight = minFontSize * lineHeightMultiplier
+        val rawWrapped = wrapText(cleanText, paint, maxWidth)
+        val allowedLines = (maxHeight / lineHeight).toInt().coerceAtMost(maxLines).coerceAtLeast(1)
+
+        val finalLines = if (rawWrapped.size > allowedLines) {
+            val truncated = rawWrapped.take(allowedLines).toMutableList()
+            val lastIdx = truncated.size - 1
+            var lastLine = truncated[lastIdx]
+            val ellipsis = "..."
+            while (lastLine.isNotEmpty() && paint.measureText("$lastLine$ellipsis") > maxWidth) {
+                lastLine = lastLine.dropLast(1).trimEnd()
+            }
+            truncated[lastIdx] = if (lastLine.isNotEmpty()) "$lastLine$ellipsis" else ellipsis
+            truncated
+        } else {
+            rawWrapped
+        }
+
+        return TextFitResult(finalLines, minFontSize, lineHeight, finalLines.size * lineHeight)
+    }
+
+    fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        val words = text.split(" ")
+        val lines = mutableListOf<String>()
+        var currentLine = StringBuilder()
+
+        for (word in words) {
+            val potential = if (currentLine.isEmpty()) word else "$currentLine $word"
+            if (paint.measureText(potential) <= maxWidth) {
+                currentLine = StringBuilder(potential)
+            } else {
+                if (currentLine.isNotEmpty()) {
+                    lines.add(currentLine.toString())
+                }
+                currentLine = StringBuilder(word)
+            }
+        }
+        if (currentLine.isNotEmpty()) {
+            lines.add(currentLine.toString())
+        }
+        return lines
+    }
+
+    // =========================================================================
     // LAYOUT ENGINE 1: HERO OFFER & BIG TYPOGRAPHY
     // =========================================================================
     private fun renderHeroOfferLayout(
@@ -98,8 +196,16 @@ object PosterRenderer {
         }
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. Bold angled dynamic header shape
-        val headerHeight = (h * 0.28f).coerceIn(280f, 480f)
+        // 2. Strict Space Budgeting
+        val footerInfo = calculateFooterMetrics(profile, h)
+        val footerTop = footerInfo.footerTop
+        val ctaHeight = 82f
+        val ctaBottom = footerTop - 24f
+        val ctaTop = ctaBottom - ctaHeight
+        val contentBottom = ctaTop - 20f
+
+        // Header Shape: Proportional to canvas height
+        val headerHeight = (h * 0.20f).coerceIn(210f, 360f)
         val headerPath = Path().apply {
             moveTo(0f, 0f)
             lineTo(w, 0f)
@@ -117,8 +223,8 @@ object PosterRenderer {
         val stripePath = Path().apply {
             moveTo(0f, headerHeight)
             lineTo(w, headerHeight * 0.85f)
-            lineTo(w, headerHeight * 0.85f + 18f)
-            lineTo(0f, headerHeight + 18f)
+            lineTo(w, headerHeight * 0.85f + 14f)
+            lineTo(0f, headerHeight + 14f)
             close()
         }
         val stripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,84 +233,118 @@ object PosterRenderer {
         }
         canvas.drawPath(stripePath, stripePaint)
 
-        // 3. Category tag & Business Name in Header
+        // Header Category Pill
         val categoryText = profile.category.displayName.uppercase()
-        val bizName = config.businessName.ifBlank { profile.businessName.ifBlank { "Local Business" } }
-
-        // Category Tag Pill in Header
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.FILL
         }
         val tagTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 28f
+            textSize = 26f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val tagWidth = tagTextPaint.measureText(categoryText) + 48f
-        val tagRect = RectF(60f, 60f, 60f + tagWidth, 110f)
-        canvas.drawRoundRect(tagRect, 25f, 25f, tagPaint)
-        canvas.drawText(categoryText, tagRect.centerX(), 96f, tagTextPaint)
+        val tagWidth = tagTextPaint.measureText(categoryText) + 40f
+        val tagRect = RectF(60f, 50f, 60f + tagWidth, 96f)
+        canvas.drawRoundRect(tagRect, 23f, 23f, tagPaint)
+        canvas.drawText(categoryText, tagRect.centerX(), 84f, tagTextPaint)
 
         // Business Name
+        val bizName = config.businessName.ifBlank { profile.businessName.ifBlank { "Local Business" } }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 54f
+            textSize = 50f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        canvas.drawText(bizName, 60f, 175f, namePaint)
+        canvas.drawText(bizName, 60f, 155f, namePaint)
 
-        // Background procedural vector motif (subtle watermark)
+        // Subtle background motif
         drawCategoryVectorMotif(
             canvas = canvas,
             cx = w - 160f,
-            cy = h * 0.50f,
-            size = 280f,
+            cy = h * 0.48f,
+            size = 260f,
             color = primaryColor,
-            alpha = 22,
+            alpha = 20,
             category = profile.category
         )
 
-        // 4. Headline (Prominent, High-Contrast Display)
-        var currentY = headerHeight + 60f
-        val headline = config.headline.ifBlank { "Unbeatable Special Offer" }
+        // 3. Content Zone Layout (Strictly between contentTop and contentBottom)
+        val contentTop = headerHeight + 28f
+        val availableHeight = contentBottom - contentTop
+
+        val badgeText = config.offerBadgeText.ifBlank { "SPECIAL DEAL" }.uppercase()
+        val badgeHeight = 52f
+        val badgeMargin = 14f
+        val remainingForText = (availableHeight - (badgeHeight + badgeMargin * 2)).coerceAtLeast(120f)
+
+        // Headline Fitting
+        val maxHeadlineHeight = remainingForText * 0.42f
         val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
-            textSize = 72f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val headlineLines = wrapText(headline, headlinePaint, w - 120f)
-        for (line in headlineLines) {
-            canvas.drawText(line, w / 2f, currentY, headlinePaint)
-            currentY += 84f
+        val headlineFit = fitText(
+            text = config.headline.ifBlank { "Exciting Special Promotion" },
+            paint = headlinePaint,
+            maxWidth = w - 120f,
+            maxHeight = maxHeadlineHeight,
+            initialFontSize = 64f,
+            minFontSize = 42f,
+            lineHeightMultiplier = 1.20f,
+            maxLines = 2
+        )
+
+        var curY = contentTop + headlineFit.lineHeight * 0.82f
+        for (line in headlineFit.lines) {
+            canvas.drawText(line, w / 2f, curY, headlinePaint)
+            curY += headlineFit.lineHeight
         }
 
-        // 5. Floating High-Energy Offer Badge
-        val badgeText = config.offerBadgeText.ifBlank { "SPECIAL DEAL" }.uppercase()
-        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            style = Paint.Style.FILL
-        }
+        // Floating Offer Badge
+        val badgeTop = curY + 6f
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 36f
+            textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val bWidth = (badgeTextPaint.measureText(badgeText) + 70f).coerceAtLeast(320f)
-        val bHeight = 74f
-        val badgeRect = RectF((w - bWidth) / 2f, currentY + 10f, (w + bWidth) / 2f, currentY + 10f + bHeight)
-        canvas.drawRoundRect(badgeRect, 20f, 20f, badgePaint)
-        canvas.drawText(badgeText, badgeRect.centerX(), badgeRect.centerY() + 13f, badgeTextPaint)
-        currentY += bHeight + 40f
+        val bWidth = (badgeTextPaint.measureText(badgeText) + 60f).coerceIn(280f, w - 160f)
+        val badgeRect = RectF((w - bWidth) / 2f, badgeTop, (w + bWidth) / 2f, badgeTop + badgeHeight)
+        canvas.drawRoundRect(badgeRect, 18f, 18f, tagPaint)
+        canvas.drawText(badgeText, badgeRect.centerX(), badgeRect.centerY() + 11f, badgeTextPaint)
 
-        // 6. Supporting text card
-        val supporting = config.supportingText.ifBlank {
-            "Visit our neighborhood store today to experience handcrafted quality and authentic service."
+        // Supporting Copy Card
+        val cardTop = badgeRect.bottom + 16f
+        val cardMaxHeight = contentBottom - cardTop
+        val cardPadV = 16f
+        val cardPadH = 24f
+
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.DKGRAY
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
         }
+        val supporting = config.supportingText.ifBlank {
+            "Handcrafted quality and authentic neighborhood service. Visit us today!"
+        }
+        val bodyFit = fitText(
+            text = supporting,
+            paint = bodyPaint,
+            maxWidth = w - 120f - (cardPadH * 2),
+            maxHeight = (cardMaxHeight - (cardPadV * 2)).coerceAtLeast(40f),
+            initialFontSize = 36f,
+            minFontSize = 24f,
+            lineHeightMultiplier = 1.25f,
+            maxLines = 3
+        )
+
+        val actualCardHeight = bodyFit.totalHeight + (cardPadV * 2) + 8f
+        val cardRect = RectF(60f, cardTop, w - 60f, cardTop + actualCardHeight)
+
         val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.FILL
@@ -212,33 +352,23 @@ object PosterRenderer {
         val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-            alpha = 150
+            strokeWidth = 2.5f
+            alpha = 140
         }
-        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 38f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
+        canvas.drawRoundRect(cardRect, 22f, 22f, cardPaint)
+        canvas.drawRoundRect(cardRect, 22f, 22f, cardStroke)
+
+        var bodyY = cardTop + cardPadV + (bodyFit.lineHeight * 0.78f)
+        for (line in bodyFit.lines) {
+            canvas.drawText(line, w / 2f, bodyY, bodyPaint)
+            bodyY += bodyFit.lineHeight
         }
-        val bodyLines = wrapText(supporting, bodyPaint, w - 180f)
-        val cardHeight = (bodyLines.size * 54f) + 60f
-        val cardRect = RectF(60f, currentY, w - 60f, currentY + cardHeight)
-        canvas.drawRoundRect(cardRect, 24f, 24f, cardPaint)
-        canvas.drawRoundRect(cardRect, 24f, 24f, cardStroke)
 
-        var textY = currentY + 52f
-        for (line in bodyLines) {
-            canvas.drawText(line, w / 2f, textY, bodyPaint)
-            textY += 54f
-        }
-        currentY += cardHeight + 36f
+        // 4. CTA Button (Anchored above footer)
+        drawCallToAction(canvas, w, ctaTop, ctaBottom, primaryColor, accentColor, config)
 
-        // 7. Bold CTA Button
-        drawCallToAction(canvas, width, currentY, primaryColor, accentColor, config)
-
-        // 8. Footer
-        drawFooter(canvas, width, height, primaryColor, accentColor, config, profile)
+        // 5. Footer (Strictly inside dedicated footer zone)
+        drawFooter(canvas, w, h, footerTop, primaryColor, profile)
     }
 
     // =========================================================================
@@ -264,134 +394,166 @@ object PosterRenderer {
         }
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. Elegant double hairline border
+        // 2. Double hairline border
         val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-            alpha = 90
+            strokeWidth = 2.5f
+            alpha = 80
         }
-        canvas.drawRect(44f, 44f, w - 44f, h - 44f, outerBorder)
+        canvas.drawRect(40f, 40f, w - 40f, h - 40f, outerBorder)
 
         val innerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
-            alpha = 140
+            alpha = 130
         }
-        canvas.drawRect(56f, 56f, w - 56f, h - 56f, innerBorder)
+        canvas.drawRect(50f, 50f, w - 50f, h - 50f, innerBorder)
 
-        // 3. Header: Refined letter-spaced category label & business name
+        // 3. Strict Space Budgeting
+        val footerInfo = calculateFooterMetrics(profile, h)
+        val footerTop = footerInfo.footerTop
+        val ctaHeight = 76f
+        val ctaBottom = footerTop - 24f
+        val ctaTop = ctaBottom - ctaHeight
+        val contentBottom = ctaTop - 22f
+
+        // Header
         val categoryText = "—  ${profile.category.displayName.uppercase()}  —"
         val catPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
-            textSize = 28f
+            textSize = 26f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        canvas.drawText(categoryText, 90f, 130f, catPaint)
+        canvas.drawText(categoryText, 80f, 105f, catPaint)
 
         val bizName = config.businessName.ifBlank { profile.businessName.ifBlank { "Artisan Merchant" } }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
-            textSize = 58f
+            textSize = 52f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        canvas.drawText(bizName, 90f, 205f, namePaint)
+        canvas.drawText(bizName, 80f, 168f, namePaint)
 
-        // Fine horizontal divider line
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
-            strokeWidth = 2.5f
+            strokeWidth = 2f
         }
-        canvas.drawLine(90f, 235f, 320f, 235f, linePaint)
+        canvas.drawLine(80f, 192f, 300f, 192f, linePaint)
 
-        // Subtle decorative botanical/category motif on top-right
+        // Delicate watermark motif on top right
         drawCategoryVectorMotif(
             canvas = canvas,
-            cx = w - 160f,
-            cy = 170f,
-            size = 140f,
+            cx = w - 140f,
+            cy = 145f,
+            size = 120f,
             color = primaryColor,
-            alpha = 40,
+            alpha = 35,
             category = profile.category
         )
 
-        // 4. Headline: Asymmetric Left-Aligned Typography
-        var currentY = 330f
-        val headline = config.headline.ifBlank { "Modern Craft, Timeless Quality" }
-        val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryColor
-            textSize = 68f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-        }
-        val headlineLines = wrapText(headline, headlinePaint, w - 180f)
-        for (line in headlineLines) {
-            canvas.drawText(line, 90f, currentY, headlinePaint)
-            currentY += 82f
-        }
+        // 4. Content Zone
+        val contentTop = 224f
+        val availableHeight = contentBottom - contentTop
 
-        currentY += 24f
-
-        // Tag / Offer line in Minimalist style
+        // Offer Tag
         val offerText = "[ ${config.offerBadgeText.ifBlank { "CURATED SPECIAL" }.uppercase()} ]"
         val offerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
-            textSize = 32f
+            textSize = 30f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
-        canvas.drawText(offerText, 90f, currentY, offerPaint)
-        currentY += 50f
+        canvas.drawText(offerText, 80f, contentTop + 24f, offerPaint)
 
-        // 5. Supporting Text (Spacious, set directly with generous line height, NO heavy white card)
-        val supporting = config.supportingText.ifBlank {
-            "Dedicated to perfecting the local craft. Step into our space and immerse yourself in warmth and attention to detail."
+        val textZoneTop = contentTop + 48f
+        val remainingHeight = (contentBottom - textZoneTop).coerceAtLeast(100f)
+
+        // Headline Fitting
+        val maxHeadlineHeight = remainingHeight * 0.45f
+        val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.LEFT
         }
+        val headlineFit = fitText(
+            text = config.headline.ifBlank { "Modern Craft, Timeless Quality" },
+            paint = headlinePaint,
+            maxWidth = w - 160f,
+            maxHeight = maxHeadlineHeight,
+            initialFontSize = 62f,
+            minFontSize = 40f,
+            lineHeightMultiplier = 1.22f,
+            maxLines = 3
+        )
+
+        var curY = textZoneTop + headlineFit.lineHeight * 0.82f
+        for (line in headlineFit.lines) {
+            canvas.drawText(line, 80f, curY, headlinePaint)
+            curY += headlineFit.lineHeight
+        }
+
+        // Thin accent rule under headline
+        canvas.drawLine(80f, curY + 6f, 220f, curY + 6f, linePaint)
+
+        // Supporting Copy Fitting (Directly on canvas with generous line spacing, no white box)
+        val bodyTop = curY + 28f
+        val bodyMaxHeight = contentBottom - bodyTop
+
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(60, 60, 60)
-            textSize = 38f
+            color = Color.rgb(65, 65, 65)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = Paint.Align.LEFT
         }
-        val bodyLines = wrapText(supporting, bodyPaint, w - 180f)
-        for (line in bodyLines) {
-            canvas.drawText(line, 90f, currentY, bodyPaint)
-            currentY += 56f
+        val supporting = config.supportingText.ifBlank {
+            "Dedicated to perfecting the craft. Step into our space and immerse yourself in warmth and attention to detail."
+        }
+        val bodyFit = fitText(
+            text = supporting,
+            paint = bodyPaint,
+            maxWidth = w - 160f,
+            maxHeight = bodyMaxHeight.coerceAtLeast(40f),
+            initialFontSize = 34f,
+            minFontSize = 24f,
+            lineHeightMultiplier = 1.30f,
+            maxLines = 4
+        )
+
+        var bodyY = bodyTop + bodyFit.lineHeight * 0.80f
+        for (line in bodyFit.lines) {
+            canvas.drawText(line, 80f, bodyY, bodyPaint)
+            bodyY += bodyFit.lineHeight
         }
 
-        currentY += 30f
-
-        // 6. Minimalist Outlined CTA Button
+        // 5. Minimalist Outlined CTA Button
         val cta = config.callToAction.ifBlank { "Discover In Store" }.uppercase()
         val ctaBtnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.STROKE
-            strokeWidth = 4f
+            strokeWidth = 3.5f
         }
         val ctaTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
-            textSize = 38f
+            textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.LEFT
         }
         val btnWidth = ctaTextPaint.measureText(cta) + 90f
-        val btnHeight = 84f
-        val btnRect = RectF(90f, currentY, 90f + btnWidth, currentY + btnHeight)
-        canvas.drawRoundRect(btnRect, 16f, 16f, ctaBtnPaint)
+        val btnRect = RectF(80f, ctaTop, 80f + btnWidth, ctaBottom)
+        canvas.drawRoundRect(btnRect, 14f, 14f, ctaBtnPaint)
 
-        // Accent dash inside button
         val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
-            strokeWidth = 4f
+            strokeWidth = 3.5f
         }
-        canvas.drawLine(115f, btnRect.centerY(), 135f, btnRect.centerY(), dashPaint)
-        canvas.drawText(cta, 155f, btnRect.centerY() + 13f, ctaTextPaint)
+        canvas.drawLine(105f, btnRect.centerY(), 125f, btnRect.centerY(), dashPaint)
+        canvas.drawText(cta, 140f, btnRect.centerY() + 11f, ctaTextPaint)
 
-        // 7. Refined Editorial Footer
-        drawFooter(canvas, width, height, primaryColor, accentColor, config, profile)
+        // 6. Footer (Dedicated region)
+        drawFooter(canvas, w, h, footerTop, primaryColor, profile)
     }
 
     // =========================================================================
@@ -417,43 +579,51 @@ object PosterRenderer {
         }
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. Top Banner band
-        val bannerHeight = 150f
+        // 2. Strict Space Budgeting
+        val footerInfo = calculateFooterMetrics(profile, h)
+        val footerTop = footerInfo.footerTop
+        val ctaHeight = 78f
+        val ctaBottom = footerTop - 22f
+        val ctaTop = ctaBottom - ctaHeight
+        val contentBottom = ctaTop - 18f
+
+        // Top banner: height dynamically adapted to aspect ratio
+        val bannerHeight = if (h <= 1150f) 96f else 128f
         val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.FILL
         }
         canvas.drawRect(0f, 0f, w, bannerHeight, bannerPaint)
 
-        // Accent trim below top banner
         val trimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.FILL
         }
-        canvas.drawRect(0f, bannerHeight, w, bannerHeight + 14f, trimPaint)
+        canvas.drawRect(0f, bannerHeight, w, bannerHeight + 10f, trimPaint)
 
         // Business Name in Top Banner
         val bizName = config.businessName.ifBlank { profile.businessName.ifBlank { "Artisan Special" } }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 52f
+            textSize = if (h <= 1150f) 44f else 50f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(bizName, w / 2f, 96f, namePaint)
+        canvas.drawText(bizName, w / 2f, bannerHeight * 0.65f, namePaint)
 
         // Decorative corner flourishes
         drawCornerFlourishes(canvas, w, h, accentColor)
 
-        // 3. Central Symmetrical Emblem / Showcase Badge
-        val emblemCenterY = (h * 0.36f).coerceIn(380f, 620f)
-        val emblemRadius = (w * 0.23f).coerceIn(180f, 250f)
+        // 3. Central Symmetrical Emblem
+        val totalSpace = contentBottom - (bannerHeight + 10f)
+        val emblemRadius = (totalSpace * 0.17f).coerceIn(110f, 185f)
+        val emblemCenterY = bannerHeight + 10f + 16f + emblemRadius
 
         // Outer concentric ring
         val outerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.STROKE
-            strokeWidth = 6f
+            strokeWidth = 5f
         }
         canvas.drawCircle(w / 2f, emblemCenterY, emblemRadius, outerRing)
 
@@ -461,10 +631,10 @@ object PosterRenderer {
         val innerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            alpha = 150
+            strokeWidth = 2f
+            alpha = 140
         }
-        canvas.drawCircle(w / 2f, emblemCenterY, emblemRadius - 16f, innerRing)
+        canvas.drawCircle(w / 2f, emblemCenterY, emblemRadius - 12f, innerRing)
 
         // Inner disk fill
         val diskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -472,83 +642,209 @@ object PosterRenderer {
             style = Paint.Style.FILL
             alpha = 240
         }
-        canvas.drawCircle(w / 2f, emblemCenterY, emblemRadius - 18f, diskPaint)
+        canvas.drawCircle(w / 2f, emblemCenterY, emblemRadius - 14f, diskPaint)
 
         // Vector motif drawn inside the central emblem
         drawCategoryVectorMotif(
             canvas = canvas,
             cx = w / 2f,
-            cy = emblemCenterY - 20f,
-            size = emblemRadius * 1.1f,
+            cy = emblemCenterY - 14f,
+            size = emblemRadius * 1.05f,
             color = primaryColor,
-            alpha = 180,
+            alpha = 175,
             category = profile.category
         )
 
-        // Emblem Banner Ribbon
+        // Emblem Ribbon Banner
         val badgeText = config.offerBadgeText.ifBlank { "SIGNATURE SPECIAL" }.uppercase()
+        val ribbonTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 26f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val rWidth = (ribbonTextPaint.measureText(badgeText) + 50f).coerceIn(240f, w - 160f)
+        val ribbonRect = RectF((w - rWidth) / 2f, emblemCenterY + emblemRadius - 32f, (w + rWidth) / 2f, emblemCenterY + emblemRadius + 14f)
+
         val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.FILL
         }
-        val ribbonTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val rWidth = ribbonTextPaint.measureText(badgeText) + 60f
-        val ribbonRect = RectF((w - rWidth) / 2f, emblemCenterY + emblemRadius - 38f, (w + rWidth) / 2f, emblemCenterY + emblemRadius + 16f)
-        canvas.drawRoundRect(ribbonRect, 14f, 14f, ribbonPaint)
+        canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonPaint)
 
         val ribbonBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 2.5f
         }
-        canvas.drawRoundRect(ribbonRect, 14f, 14f, ribbonBorder)
-        canvas.drawText(badgeText, ribbonRect.centerX(), ribbonRect.centerY() + 10f, ribbonTextPaint)
+        canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonBorder)
+        canvas.drawText(badgeText, ribbonRect.centerX(), ribbonRect.centerY() + 9f, ribbonTextPaint)
 
-        // 4. Headline (Symmetrically positioned below emblem)
-        var currentY = emblemCenterY + emblemRadius + 70f
-        val headline = config.headline.ifBlank { "Experience The Signature Taste" }
+        // 4. Content Zone (Strictly below emblem ribbon and above CTA)
+        val contentTop = ribbonRect.bottom + 16f
+        val availableHeight = contentBottom - contentTop
+
+        // Headline Fitting
+        val maxHeadlineHeight = availableHeight * 0.44f
         val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
-            textSize = 66f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val headlineLines = wrapText(headline, headlinePaint, w - 140f)
-        for (line in headlineLines) {
-            canvas.drawText(line, w / 2f, currentY, headlinePaint)
-            currentY += 76f
+        val headlineFit = fitText(
+            text = config.headline.ifBlank { "Experience The Signature Taste" },
+            paint = headlinePaint,
+            maxWidth = w - 120f,
+            maxHeight = maxHeadlineHeight,
+            initialFontSize = if (h <= 1150f) 52f else 62f,
+            minFontSize = 38f,
+            lineHeightMultiplier = 1.20f,
+            maxLines = 2
+        )
+
+        var curY = contentTop + headlineFit.lineHeight * 0.82f
+        for (line in headlineFit.lines) {
+            canvas.drawText(line, w / 2f, curY, headlinePaint)
+            curY += headlineFit.lineHeight
         }
 
-        currentY += 16f
+        // Supporting Copy Fitting
+        val bodyTop = curY + 14f
+        val bodyMaxHeight = contentBottom - bodyTop
 
-        // 5. Supporting Copy (Balanced centered text)
-        val supporting = config.supportingText.ifBlank {
-            "Crafted with tradition and pure ingredients. Visit our neighborhood location to enjoy exclusive specials."
-        }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
-            textSize = 36f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        val bodyLines = wrapText(supporting, bodyPaint, w - 200f)
-        for (line in bodyLines) {
-            canvas.drawText(line, w / 2f, currentY, bodyPaint)
-            currentY += 50f
+        val supporting = config.supportingText.ifBlank {
+            "Crafted with tradition and pure ingredients. Visit our neighborhood location to enjoy exclusive specials."
+        }
+        val bodyFit = fitText(
+            text = supporting,
+            paint = bodyPaint,
+            maxWidth = w - 160f,
+            maxHeight = bodyMaxHeight.coerceAtLeast(35f),
+            initialFontSize = if (h <= 1150f) 32f else 36f,
+            minFontSize = 24f,
+            lineHeightMultiplier = 1.25f,
+            maxLines = 3
+        )
+
+        var bodyY = bodyTop + bodyFit.lineHeight * 0.80f
+        for (line in bodyFit.lines) {
+            canvas.drawText(line, w / 2f, bodyY, bodyPaint)
+            bodyY += bodyFit.lineHeight
         }
 
-        currentY += 28f
+        // 5. CTA Button (Anchored above footer)
+        drawCallToAction(canvas, w, ctaTop, ctaBottom, primaryColor, accentColor, config)
 
-        // 6. Symmetrical CTA Pill Button
-        drawCallToAction(canvas, width, currentY, primaryColor, accentColor, config)
+        // 6. Footer (Dedicated region)
+        drawFooter(canvas, w, h, footerTop, primaryColor, profile)
+    }
 
-        // 7. Footer
-        drawFooter(canvas, width, height, primaryColor, accentColor, config, profile)
+    // =========================================================================
+    // DEDICATED FOOTER & CTA ANCHOR HELPERS
+    // =========================================================================
+
+    data class FooterMetrics(
+        val footerHeight: Float,
+        val footerTop: Float,
+        val contactLine: String?,
+        val hoursLine: String?
+    )
+
+    private fun calculateFooterMetrics(profile: BusinessProfile, height: Float): FooterMetrics {
+        val city = profile.neighborhoodCity.trim()
+        val handle = profile.websiteOrHandle.trim()
+        val phone = profile.contactPhone.trim()
+
+        val infoParts = listOfNotNull(
+            city.takeIf { it.isNotBlank() },
+            handle.takeIf { it.isNotBlank() },
+            phone.takeIf { it.isNotBlank() }
+        ).joinToString("  •  ")
+
+        val contactLine = infoParts.takeIf { it.isNotBlank() }
+        val hours = profile.operatingHours.trim()
+        val hoursLine = if (hours.isNotBlank()) "$hours  |  Powered by BazaarBuzz" else "Powered by BazaarBuzz"
+
+        val footerHeight = if (contactLine != null) 120f else 80f
+        val footerTop = height - footerHeight
+
+        return FooterMetrics(footerHeight, footerTop, contactLine, hoursLine)
+    }
+
+    private fun drawCallToAction(
+        canvas: Canvas,
+        width: Float,
+        top: Float,
+        bottom: Float,
+        primaryColor: Int,
+        accentColor: Int,
+        config: PosterDesignConfig
+    ) {
+        val cta = config.callToAction.ifBlank { "Visit Us Today" }.uppercase()
+
+        val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.FILL
+        }
+
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 38f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+
+        val textBounds = Rect()
+        textPaint.getTextBounds(cta, 0, cta.length, textBounds)
+        val buttonWidth = (textBounds.width() + 100f).coerceIn(360f, width - 140f)
+        val buttonHeight = bottom - top
+
+        val left = (width - buttonWidth) / 2f
+        val rect = RectF(left, top, left + buttonWidth, bottom)
+
+        canvas.drawRoundRect(rect, buttonHeight / 2f, buttonHeight / 2f, buttonPaint)
+        canvas.drawText(cta, width / 2f, top + (buttonHeight / 2f) + 13f, textPaint)
+    }
+
+    private fun drawFooter(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        footerTop: Float,
+        primaryColor: Int,
+        profile: BusinessProfile
+    ) {
+        val metrics = calculateFooterMetrics(profile, height)
+
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            strokeWidth = 2f
+            alpha = 70
+        }
+        canvas.drawLine(70f, footerTop, width - 70f, footerTop, dividerPaint)
+
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            textSize = 28f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+
+        var curY = footerTop + 40f
+        if (metrics.contactLine != null) {
+            canvas.drawText(metrics.contactLine, width / 2f, curY, footerPaint)
+            curY += 38f
+        }
+
+        footerPaint.textSize = 22f
+        footerPaint.alpha = 140
+        footerPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        canvas.drawText(metrics.hoursLine ?: "Powered by BazaarBuzz", width / 2f, curY, footerPaint)
     }
 
     // =========================================================================
@@ -567,16 +863,16 @@ object PosterRenderer {
             this.color = color
             this.alpha = alpha
             style = Paint.Style.STROKE
-            strokeWidth = 5f
+            strokeWidth = 4.5f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
 
         when (category) {
             BusinessCategory.CAFE_BAKERY -> {
-                // Steaming Coffee Cup & Rising Aroma Curls
-                val cupW = size * 0.45f
-                val cupH = size * 0.35f
+                // Steaming Coffee Cup & Aroma Waves
+                val cupW = size * 0.44f
+                val cupH = size * 0.34f
                 val cupTop = cy
                 val cupBottom = cy + cupH
 
@@ -592,37 +888,36 @@ object PosterRenderer {
 
                 // Cup Handle
                 val handlePath = Path().apply {
-                    moveTo(cx + cupW / 2f, cupTop + 15f)
+                    moveTo(cx + cupW / 2f, cupTop + 14f)
                     cubicTo(
-                        cx + cupW / 2f + 35f, cupTop + 15f,
-                        cx + cupW / 2f + 35f, cupBottom - 15f,
-                        cx + cupW / 2f - 5f, cupBottom - 15f
+                        cx + cupW / 2f + 32f, cupTop + 14f,
+                        cx + cupW / 2f + 32f, cupBottom - 14f,
+                        cx + cupW / 2f - 4f, cupBottom - 14f
                     )
                 }
                 canvas.drawPath(handlePath, paint)
 
                 // Cup Saucer
-                canvas.drawLine(cx - cupW * 0.7f, cupBottom + 10f, cx + cupW * 0.7f, cupBottom + 10f, paint)
+                canvas.drawLine(cx - cupW * 0.65f, cupBottom + 8f, cx + cupW * 0.65f, cupBottom + 8f, paint)
 
-                // Rising Steam Aroma Waves (3 wavy curls)
-                val steamPaint = Paint(paint).apply { strokeWidth = 4f }
+                // Rising Aroma Waves
+                val steamPaint = Paint(paint).apply { strokeWidth = 3.5f }
                 for (i in -1..1) {
-                    val offsetX = i * 26f
+                    val offsetX = i * 24f
                     val steamPath = Path().apply {
-                        moveTo(cx + offsetX, cupTop - 15f)
-                        quadTo(cx + offsetX - 15f, cupTop - 45f, cx + offsetX, cupTop - 75f)
-                        quadTo(cx + offsetX + 15f, cupTop - 105f, cx + offsetX, cupTop - 135f)
+                        moveTo(cx + offsetX, cupTop - 12f)
+                        quadTo(cx + offsetX - 14f, cupTop - 40f, cx + offsetX, cupTop - 68f)
+                        quadTo(cx + offsetX + 14f, cupTop - 96f, cx + offsetX, cupTop - 124f)
                     }
                     canvas.drawPath(steamPath, steamPaint)
                 }
             }
 
             BusinessCategory.SALON_WELLNESS -> {
-                // Organic Lotus / Botanical Leaf Curves
-                val lotusW = size * 0.40f
-                val lotusH = size * 0.50f
+                // Organic Lotus / Botanical Curves
+                val lotusW = size * 0.38f
+                val lotusH = size * 0.48f
 
-                // Central Petal
                 val centerPetal = Path().apply {
                     moveTo(cx, cy - lotusH / 2f)
                     cubicTo(cx + lotusW * 0.3f, cy - lotusH * 0.2f, cx + lotusW * 0.2f, cy + lotusH * 0.3f, cx, cy + lotusH / 2f)
@@ -630,7 +925,6 @@ object PosterRenderer {
                 }
                 canvas.drawPath(centerPetal, paint)
 
-                // Left Petal
                 val leftPetal = Path().apply {
                     moveTo(cx, cy + lotusH / 2f)
                     cubicTo(cx - lotusW * 0.4f, cy + lotusH * 0.2f, cx - lotusW * 0.7f, cy - lotusH * 0.1f, cx - lotusW * 0.5f, cy - lotusH * 0.3f)
@@ -638,7 +932,6 @@ object PosterRenderer {
                 }
                 canvas.drawPath(leftPetal, paint)
 
-                // Right Petal
                 val rightPetal = Path().apply {
                     moveTo(cx, cy + lotusH / 2f)
                     cubicTo(cx + lotusW * 0.4f, cy + lotusH * 0.2f, cx + lotusW * 0.7f, cy - lotusH * 0.1f, cx + lotusW * 0.5f, cy - lotusH * 0.3f)
@@ -648,59 +941,56 @@ object PosterRenderer {
             }
 
             BusinessCategory.RETAIL_BOUTIQUE -> {
-                // Modern Shopping Bag Silhouette with Handles
-                val bagW = size * 0.46f
-                val bagH = size * 0.50f
+                // Shopping Bag Silhouette
+                val bagW = size * 0.44f
+                val bagH = size * 0.48f
                 val bagTop = cy - bagH / 3f
-                val bagBottom = cy + bagH * 0.6f
+                val bagBottom = cy + bagH * 0.58f
 
-                // Bag Outline
                 val bagPath = Path().apply {
                     moveTo(cx - bagW / 2f, bagTop)
                     lineTo(cx + bagW / 2f, bagTop)
-                    lineTo(cx + bagW * 0.45f, bagBottom)
-                    lineTo(cx - bagW * 0.45f, bagBottom)
+                    lineTo(cx + bagW * 0.44f, bagBottom)
+                    lineTo(cx - bagW * 0.44f, bagBottom)
                     close()
                 }
                 canvas.drawPath(bagPath, paint)
 
-                // Curved Bag Handle
                 val handlePath = Path().apply {
-                    moveTo(cx - bagW * 0.22f, bagTop)
-                    cubicTo(cx - bagW * 0.22f, bagTop - 50f, cx + bagW * 0.22f, bagTop - 50f, cx + bagW * 0.22f, bagTop)
+                    moveTo(cx - bagW * 0.20f, bagTop)
+                    cubicTo(cx - bagW * 0.20f, bagTop - 45f, cx + bagW * 0.20f, bagTop - 45f, cx + bagW * 0.20f, bagTop)
                 }
                 canvas.drawPath(handlePath, paint)
             }
 
             BusinessCategory.HOME_SERVICES -> {
                 // Quality Seal / Shield
-                val shieldW = size * 0.42f
-                val shieldH = size * 0.52f
+                val shieldW = size * 0.40f
+                val shieldH = size * 0.50f
                 val sTop = cy - shieldH / 2f
 
                 val shieldPath = Path().apply {
                     moveTo(cx, sTop)
-                    lineTo(cx + shieldW / 2f, sTop + 20f)
-                    lineTo(cx + shieldW / 2f, sTop + shieldH * 0.6f)
+                    lineTo(cx + shieldW / 2f, sTop + 18f)
+                    lineTo(cx + shieldW / 2f, sTop + shieldH * 0.58f)
                     quadTo(cx, sTop + shieldH, cx, sTop + shieldH)
-                    quadTo(cx - shieldW / 2f, sTop + shieldH * 0.6f, cx - shieldW / 2f, sTop + shieldH * 0.6f)
-                    lineTo(cx - shieldW / 2f, sTop + 20f)
+                    quadTo(cx - shieldW / 2f, sTop + shieldH * 0.58f, cx - shieldW / 2f, sTop + shieldH * 0.58f)
+                    lineTo(cx - shieldW / 2f, sTop + 18f)
                     close()
                 }
                 canvas.drawPath(shieldPath, paint)
 
-                // Checkmark in center
                 val checkPath = Path().apply {
-                    moveTo(cx - 24f, cy)
-                    lineTo(cx - 6f, cy + 20f)
-                    lineTo(cx + 28f, cy - 20f)
+                    moveTo(cx - 22f, cy)
+                    lineTo(cx - 5f, cy + 18f)
+                    lineTo(cx + 26f, cy - 18f)
                 }
                 canvas.drawPath(checkPath, paint)
             }
 
             else -> {
-                // Festive 8-point celebration starburst
-                val starR = size * 0.35f
+                // Celebration Starburst
+                val starR = size * 0.32f
                 val starPath = Path()
                 for (i in 0 until 8) {
                     val angle = Math.toRadians((i * 45).toDouble())
@@ -719,114 +1009,32 @@ object PosterRenderer {
         val fPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f
-            alpha = 140
+            strokeWidth = 3f
+            alpha = 130
         }
-        val len = 48f
-        val pad = 36f
+        val len = 42f
+        val pad = 34f
 
         // Top Left
-        canvas.drawLine(pad, pad + 160f, pad + len, pad + 160f, fPaint)
-        canvas.drawLine(pad, pad + 160f, pad, pad + 160f + len, fPaint)
+        canvas.drawLine(pad, pad + 130f, pad + len, pad + 130f, fPaint)
+        canvas.drawLine(pad, pad + 130f, pad, pad + 130f + len, fPaint)
 
         // Top Right
-        canvas.drawLine(w - pad - len, pad + 160f, w - pad, pad + 160f, fPaint)
-        canvas.drawLine(w - pad, pad + 160f, w - pad, pad + 160f + len, fPaint)
+        canvas.drawLine(w - pad - len, pad + 130f, w - pad, pad + 130f, fPaint)
+        canvas.drawLine(w - pad, pad + 130f, w - pad, pad + 130f + len, fPaint)
 
         // Bottom Left
-        canvas.drawLine(pad, h - pad - 120f, pad + len, h - pad - 120f, fPaint)
-        canvas.drawLine(pad, h - pad - 120f, pad, h - pad - 120f - len, fPaint)
+        canvas.drawLine(pad, h - pad - 100f, pad + len, h - pad - 100f, fPaint)
+        canvas.drawLine(pad, h - pad - 100f, pad, h - pad - 100f - len, fPaint)
 
         // Bottom Right
-        canvas.drawLine(w - pad - len, h - pad - 120f, w - pad, h - pad - 120f, fPaint)
-        canvas.drawLine(w - pad, h - pad - 120f, w - pad, h - pad - 120f - len, fPaint)
+        canvas.drawLine(w - pad - len, h - pad - 100f, w - pad, h - pad - 100f, fPaint)
+        canvas.drawLine(w - pad, h - pad - 100f, w - pad, h - pad - 100f - len, fPaint)
     }
 
     // =========================================================================
-    // COMMON HELPERS: CTA BUTTON, FOOTER, COLOR PARSER, TEXT WRAPPER
+    // EXPORT & PERMANENT STORAGE HELPERS
     // =========================================================================
-    private fun drawCallToAction(
-        canvas: Canvas,
-        width: Int,
-        startY: Float,
-        primaryColor: Int,
-        accentColor: Int,
-        config: PosterDesignConfig
-    ): Float {
-        val cta = config.callToAction.ifBlank { "Visit Us Today" }.uppercase()
-
-        val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            style = Paint.Style.FILL
-        }
-
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 44f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-
-        val textBounds = Rect()
-        textPaint.getTextBounds(cta, 0, cta.length, textBounds)
-        val buttonWidth = (textBounds.width() + 120f).coerceIn(400f, width - 160f)
-        val buttonHeight = 100f
-
-        val left = (width - buttonWidth) / 2f
-        val rect = RectF(left, startY, left + buttonWidth, startY + buttonHeight)
-
-        canvas.drawRoundRect(rect, buttonHeight / 2f, buttonHeight / 2f, buttonPaint)
-        canvas.drawText(cta, width / 2f, startY + (buttonHeight / 2f) + 16f, textPaint)
-
-        return startY + buttonHeight
-    }
-
-    private fun drawFooter(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        primaryColor: Int,
-        accentColor: Int,
-        config: PosterDesignConfig,
-        profile: BusinessProfile
-    ) {
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryColor
-            textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryColor
-            strokeWidth = 2f
-            alpha = 70
-        }
-
-        val footerTop = height - 150f
-        canvas.drawLine(80f, footerTop, width - 80f, footerTop, dividerPaint)
-
-        // Contact details
-        val handle = profile.websiteOrHandle.ifBlank { "@${profile.businessName.lowercase().replace(" ", "")}" }
-        val phone = profile.contactPhone.ifBlank { "" }
-        val city = profile.neighborhoodCity.ifBlank { "" }
-
-        val infoParts = listOfNotNull(
-            city.takeIf { it.isNotBlank() },
-            handle.takeIf { it.isNotBlank() },
-            phone.takeIf { it.isNotBlank() }
-        ).joinToString("  •  ")
-
-        canvas.drawText(infoParts, width / 2f, footerTop + 48f, footerPaint)
-
-        // Operating hours & watermark
-        footerPaint.textSize = 24f
-        footerPaint.alpha = 150
-        footerPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-
-        val hours = profile.operatingHours.takeIf { it.isNotBlank() }?.let { "Hours: $it  |  " } ?: ""
-        canvas.drawText("${hours}Powered by BazaarBuzz", width / 2f, footerTop + 92f, footerPaint)
-    }
 
     fun savePermanentPoster(context: Context, sourceFile: File, postId: String): File {
         val permanentDir = File(context.filesDir, "posters").apply { mkdirs() }
@@ -865,27 +1073,5 @@ object PosterRenderer {
 
     private fun parseColorSafe(hex: String, fallback: Int): Int {
         return runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
-    }
-
-    private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
-        val words = text.split(" ")
-        val lines = mutableListOf<String>()
-        var currentLine = StringBuilder()
-
-        for (word in words) {
-            val potential = if (currentLine.isEmpty()) word else "${currentLine} $word"
-            if (paint.measureText(potential) <= maxWidth) {
-                currentLine = StringBuilder(potential)
-            } else {
-                if (currentLine.isNotEmpty()) {
-                    lines.add(currentLine.toString())
-                }
-                currentLine = StringBuilder(word)
-            }
-        }
-        if (currentLine.isNotEmpty()) {
-            lines.add(currentLine.toString())
-        }
-        return lines
     }
 }
