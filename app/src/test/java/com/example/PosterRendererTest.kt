@@ -333,4 +333,39 @@ class PosterRendererTest {
         assertTrue("Rendered bare profile file must exist", file.exists())
         assertTrue("File must have positive size", file.length() > 0)
     }
+
+    @Test
+    fun renderPoster_rendersCleanlyWithAndWithoutOfferBadgesAcrossAllEngines() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        for (engine in com.example.model.PosterLayoutEngine.entries) {
+            // Case 1: With explicit user offer badge
+            val configWithBadge = PosterDesignConfig(
+                headline = "Summer Special at Deccan Chai",
+                supportingText = "Enjoy our signature Irani chai with Osmania biscuits.",
+                businessName = "Deccan Chai",
+                callToAction = "Visit Us Today",
+                format = PosterFormat.INSTAGRAM_SQUARE,
+                layoutEngine = engine,
+                offerBadgeText = "BUY 1 GET 1"
+            )
+            val fileWithBadge = PosterRenderer.renderPoster(context, configWithBadge, sampleProfile)
+            assertTrue("File with badge must exist for ${engine.name}", fileWithBadge.exists())
+            assertTrue("File with badge size must be > 0", fileWithBadge.length() > 0)
+
+            // Case 2: Without offer badge (blank string, no fake badge drawn)
+            val configWithoutBadge = PosterDesignConfig(
+                headline = "Handcrafted Flavors at Deccan Chai",
+                supportingText = "Experience authentic slow-brewed tea crafted daily.",
+                businessName = "Deccan Chai",
+                callToAction = "Visit Us Today",
+                format = PosterFormat.INSTAGRAM_SQUARE,
+                layoutEngine = engine,
+                offerBadgeText = ""
+            )
+            val fileWithoutBadge = PosterRenderer.renderPoster(context, configWithoutBadge, sampleProfile)
+            assertTrue("File without badge must exist for ${engine.name}", fileWithoutBadge.exists())
+            assertTrue("File without badge size must be > 0", fileWithoutBadge.length() > 0)
+        }
+    }
 }

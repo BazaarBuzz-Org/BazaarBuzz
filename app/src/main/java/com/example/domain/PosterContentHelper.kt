@@ -96,21 +96,34 @@ object PosterContentHelper {
     }
 
     /**
-     * Derives a punchy 2-3 word badge from an offer or topic string.
+     * Derives a faithful, punchy badge from the user's actual promotional offer.
+     * Preserves percentage discounts, Buy 1 Get 1, free delivery, special packages, and custom messages.
+     * Never replaces a specific offer with a generic one.
+     * If no promotional offer was entered, returns an empty string (never invents a fake badge).
      */
-    fun deriveOfferBadgeText(topic: String, promotionalOffer: String = ""): String {
-        val text = promotionalOffer.ifBlank { topic }.trim().uppercase()
+    fun deriveOfferBadgeText(promotionalOffer: String = "", topic: String = ""): String {
+        val trimmed = promotionalOffer.trim()
+        if (trimmed.isBlank()) {
+            return "" // If no offer was provided, do not invent one or show a misleading badge
+        }
+
+        val upper = trimmed.uppercase()
         return when {
-            text.contains("BOGO") || text.contains("BUY 1 GET 1") || text.contains("2 FOR 1") -> "BUY 1 GET 1"
-            text.contains("50%") -> "50% OFF"
-            text.contains("20%") -> "20% OFF"
-            text.contains("FREE") -> "SPECIAL FREE"
-            text.contains("DIWALI") || text.contains("FESTIVAL") -> "FESTIVE DEAL"
-            text.contains("WEEKEND") -> "WEEKEND ONLY"
-            text.contains("FRESH") -> "FRESH DAILY"
-            text.contains("LIMITED") -> "LIMITED TIME"
-            text.isNotBlank() && text.length <= 16 -> text
-            else -> "SPECIAL DEAL"
+            upper.contains("BUY 1 GET 1") || upper.contains("BOGO") || upper.contains("2 FOR 1") -> "BUY 1 GET 1"
+            upper.contains("BUY 2 GET 1") -> "BUY 2 GET 1"
+            upper.contains("FREE DELIVERY") -> "FREE DELIVERY"
+            Regex("\\d+\\s*%\\s*OFF").containsMatchIn(upper) -> {
+                Regex("\\d+\\s*%\\s*OFF").find(upper)!!.value.replace(Regex("\\s+"), " ")
+            }
+            Regex("\\d+\\s*%").containsMatchIn(upper) -> {
+                val match = Regex("\\d+\\s*%").find(upper)!!.value.replace(Regex("\\s+"), "")
+                "$match OFF"
+            }
+            Regex("\\bFLAT\\s*\\d+\\b").containsMatchIn(upper) -> {
+                Regex("\\bFLAT\\s*\\d+\\b").find(upper)!!.value
+            }
+            trimmed.length <= 18 -> trimmed.uppercase()
+            else -> trimmed.take(16).trimEnd().uppercase() + "..."
         }
     }
 

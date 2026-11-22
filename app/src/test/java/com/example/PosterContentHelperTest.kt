@@ -54,16 +54,26 @@ class PosterContentHelperTest {
     }
 
     @Test
-    fun deriveOfferBadgeText_identifiesStandardPromotions() {
+    fun deriveOfferBadgeText_preservesUserPromotionsAccurately() {
+        // Standard promotional formats
         assertEquals("BUY 1 GET 1", PosterContentHelper.deriveOfferBadgeText("Buy 1 Get 1 Free on all lattes"))
         assertEquals("BUY 1 GET 1", PosterContentHelper.deriveOfferBadgeText("BOGO afternoon deal"))
+        assertEquals("BUY 2 GET 1", PosterContentHelper.deriveOfferBadgeText("Buy 2 Get 1 Free on drinks"))
         assertEquals("50% OFF", PosterContentHelper.deriveOfferBadgeText("Flat 50% discount on coffee beans"))
         assertEquals("20% OFF", PosterContentHelper.deriveOfferBadgeText("Get 20% off your first order"))
-        assertEquals("SPECIAL FREE", PosterContentHelper.deriveOfferBadgeText("Free muffin with every cappuccino"))
-        assertEquals("WEEKEND ONLY", PosterContentHelper.deriveOfferBadgeText("Special Weekend brunch menu"))
-        assertEquals("FRESH DAILY", PosterContentHelper.deriveOfferBadgeText("Fresh baked goods every morning"))
-        assertEquals("LIMITED TIME", PosterContentHelper.deriveOfferBadgeText("Limited edition cold brew blend"))
-        assertEquals("SPECIAL DEAL", PosterContentHelper.deriveOfferBadgeText("", ""))
+        assertEquals("15% OFF", PosterContentHelper.deriveOfferBadgeText("15% OFF all desserts"))
+        assertEquals("FREE DELIVERY", PosterContentHelper.deriveOfferBadgeText("Free Delivery on orders above $25"))
+
+        // Custom packages and short promotional messages preserved faithfully
+        assertEquals("WEEKEND COMBO", PosterContentHelper.deriveOfferBadgeText("Weekend Combo"))
+        assertEquals("FESTIVE SPECIAL", PosterContentHelper.deriveOfferBadgeText("Festive Special"))
+        assertEquals("BREAKFAST DEAL", PosterContentHelper.deriveOfferBadgeText("Breakfast Deal"))
+
+        // When no offer is provided, NEVER invent a fake badge ("SPECIAL DEAL" or "15% OFF")
+        assertEquals("", PosterContentHelper.deriveOfferBadgeText("", ""))
+        assertEquals("", PosterContentHelper.deriveOfferBadgeText(""))
+        assertEquals("", PosterContentHelper.deriveOfferBadgeText("   "))
+        assertEquals("", PosterContentHelper.deriveOfferBadgeText(promotionalOffer = "", topic = "Morning Chai Calling You"))
     }
 
     @Test

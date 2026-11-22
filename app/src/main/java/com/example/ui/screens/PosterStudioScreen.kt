@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
@@ -111,6 +112,8 @@ fun PosterStudioScreen(
     onLayoutEngineSelect: (PosterLayoutEngine, Context) -> Unit = { _, _ -> },
     onPaletteSelect: (primary: String, accent: String, bg: String, isAiTheme: Boolean, Context) -> Unit = { _, _, _, _, _ -> },
     onGenerateConcept: (topic: String, Context) -> Unit = { _, _ -> },
+    onApplySuggestedConcept: (Context) -> Unit = {},
+    onDismissSuggestedConcept: () -> Unit = {},
     onRerender: (Context) -> Unit = {},
     onInitDefaults: (Context) -> Unit = {},
     onNavigateBack: () -> Unit = {},
@@ -302,7 +305,7 @@ fun PosterStudioScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Describe your campaign and Gemini will craft tailored headlines, themes, layouts & color palettes.",
+                            text = "Refine your campaign into a tailored poster design concept.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -358,7 +361,13 @@ fun PosterStudioScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Ask Gemini to suggest a poster headline, layout and colors.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         AccentActionButton(
                             text = if (state.isGeneratingConcept) "Generating AI Concept..." else "Generate AI Concept",
@@ -368,6 +377,66 @@ fun PosterStudioScreen(
                             onClick = { onGenerateConcept(state.topic, context) },
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        // Review card for suggested AI concept (allows user to review before applying)
+                        if (state.suggestedConcept != null) {
+                            val concept = state.suggestedConcept
+                            Spacer(modifier = Modifier.height(14.dp))
+                            BazaarCard(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                borderColor = BazaarYellow
+                            ) {
+                                Text(
+                                    text = "Gemini Poster Concept Suggestion",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Headline: ${concept.headline}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Supporting: ${concept.supportingText}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (concept.offerBadgeText.isNotBlank()) {
+                                    Text(
+                                        text = "Badge: ${concept.offerBadgeText}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BazaarOlive
+                                    )
+                                }
+                                Text(
+                                    text = "Layout: ${concept.layoutEngine.displayName} (${concept.template.displayName})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    SecondaryOutlinedButton(
+                                        text = "Dismiss",
+                                        icon = Icons.Filled.Close,
+                                        testTag = "poster_dismiss_concept_button",
+                                        onClick = onDismissSuggestedConcept,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    PrimaryActionButton(
+                                        text = "Apply AI Concept to Poster",
+                                        icon = Icons.Filled.Check,
+                                        testTag = "poster_apply_concept_button",
+                                        onClick = { onApplySuggestedConcept(context) },
+                                        modifier = Modifier.weight(1.5f)
+                                    )
+                                }
+                            }
+                        }
 
                         if (!state.statusMessage.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -598,12 +667,18 @@ fun PosterStudioScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         SecondaryOutlinedButton(
-                            text = "Re-Render Poster",
+                            text = "Apply Changes & Update Preview",
                             icon = Icons.Filled.Refresh,
                             testTag = "poster_rerender_button",
                             enabled = !state.isRenderingPoster,
                             onClick = { onRerender(context) },
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Apply your edits and refresh the poster preview.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

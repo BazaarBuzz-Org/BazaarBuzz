@@ -400,7 +400,7 @@ fun ContentStudioScreen(
                 }
 
                 StudioGenerationStatus.Generating -> {
-                    LoadingStateBanner(label = "Gemini AI is crafting your platform-tailored post...")
+                    LoadingStateBanner(label = "Gemini is creating your promotional content...")
                 }
 
                 is StudioGenerationStatus.Error -> {
@@ -483,16 +483,41 @@ fun ContentStudioScreen(
 
                         if (draft.visualPrompt.isNotBlank()) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = draft.visualPrompt,
-                                onValueChange = { onUpdateGeneratedDraft(null, null, null, it) },
-                                label = { Text("Visual Concept / Poster Prompt (Gemini)") },
-                                minLines = 2,
-                                maxLines = 4,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("studio_output_visual_prompt")
-                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = draft.visualPrompt,
+                                    onValueChange = { onUpdateGeneratedDraft(null, null, null, it) },
+                                    label = { Text("Visual Concept / Poster Prompt (Gemini)") },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("studio_output_visual_prompt")
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Copy this description to use in an external AI image generator.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    SecondaryOutlinedButton(
+                                        text = "Copy Visual Prompt",
+                                        icon = Icons.Filled.ContentCopy,
+                                        testTag = "studio_copy_visual_prompt_button",
+                                        onClick = {
+                                            if (draft.visualPrompt.isNotBlank()) {
+                                                clipboard.setText(AnnotatedString(draft.visualPrompt.trim()))
+                                                onCopiedMessage("Visual prompt copied")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))

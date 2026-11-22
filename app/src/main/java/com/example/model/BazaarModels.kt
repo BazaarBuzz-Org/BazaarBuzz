@@ -225,12 +225,13 @@ data class PosterStudioUiState(
     val accentColorHex: String = "#F5B731",
     val backgroundColorHex: String = "#FDFBF7",
     val visualPrompt: String = "",
-    val offerBadgeText: String = "SPECIAL DEAL",
+    val offerBadgeText: String = "",
     val isAiCustomTheme: Boolean = false,
     val aiThemeName: String = "AI Suggested Theme",
     val isGeneratingConcept: Boolean = false,
     val isRenderingPoster: Boolean = false,
     val renderedPosterFile: java.io.File? = null,
+    val suggestedConcept: PosterDesignConfig? = null,
     val statusMessage: String? = null
 )
 

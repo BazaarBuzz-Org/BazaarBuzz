@@ -15,10 +15,12 @@ import com.example.model.PosterTemplate
 import com.example.model.SocialPlatform
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.FirebaseAI
+import com.google.firebase.ai.GenerativeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface GeminiHealthStatus {
     data class Connected(val modelName: String, val latencyMs: Long) : GeminiHealthStatus
@@ -48,12 +50,18 @@ class GeminiContentService {
     private var cachedHealthStatus: GeminiHealthStatus? = null
     private var lastHealthCheckTimestamp: Long = 0L
 
-    private fun getModel(modelName: String = PRIMARY_MODEL) = runCatching {
-        val app = FirebaseApp.getInstance()
-        FirebaseAI.getInstance(app).generativeModel(modelName)
+    private val modelCache = ConcurrentHashMap<String, GenerativeModel>()
+
+    private fun getModel(modelName: String = PRIMARY_MODEL): GenerativeModel = runCatching {
+        modelCache.getOrPut(modelName) {
+            val app = FirebaseApp.getInstance()
+            FirebaseAI.getInstance(app).generativeModel(modelName)
+        }
     }.getOrElse {
-        val app = FirebaseApp.getInstance()
-        FirebaseAI.getInstance(app).generativeModel(FALLBACK_MODEL)
+        modelCache.getOrPut(FALLBACK_MODEL) {
+            val app = FirebaseApp.getInstance()
+            FirebaseAI.getInstance(app).generativeModel(FALLBACK_MODEL)
+        }
     }
 
     /**
@@ -112,6 +120,12 @@ class GeminiContentService {
         }
     }
 
+    private fun logInfo(tag: String, message: String) {
+        try {
+            Log.i(tag, message)
+        } catch (_: Throwable) {}
+    }
+
     private fun logWarn(tag: String, message: String) {
         try {
             Log.w(tag, message)
@@ -126,38 +140,91 @@ class GeminiContentService {
 
     /**
      * Generates structured marketing content using Gemini AI.
-     * Falls back to template draft if network fails or Gemini is unavailable.
+     * Enforces client-side timeout guards (25s per model attempt),
+     * comprehensive diagnostic performance logging, and graceful template fallback.
      */
     suspend fun generateContent(
         input: ContentStudioInput,
         profile: BusinessProfile,
         variationIndex: Int
     ): GeneratedContentDraft = withContext(Dispatchers.IO) {
-        val prompt = buildPrompt(input, profile, variationIndex)
+        val startTimeMs = System.currentTimeMillis()
+        val timeoutMs = 25_000L
 
+        val promptStartMs = System.currentTimeMillis()
+        val prompt = buildPrompt(input, profile, variationIndex)
+        val promptPrepMs = System.currentTimeMillis() - promptStartMs
+
+        var modelUsed = PRIMARY_MODEL
+        var wasFallback = false
+        var requestDurationMs = 0L
+
+        val reqStartMs = System.currentTimeMillis()
         val rawResponseText: String = try {
-            val response = getModel(PRIMARY_MODEL).generateContent(prompt)
-            response.text?.trim() ?: ""
+            logInfo("GeminiPerfDiagnostics", "Requesting content from primary model ($PRIMARY_MODEL)... timeout=${timeoutMs}ms")
+            val primaryJob = withTimeoutOrNull(timeoutMs) {
+                getModel(PRIMARY_MODEL).generateContent(prompt)
+            }
+            if (primaryJob != null) {
+                requestDurationMs = System.currentTimeMillis() - reqStartMs
+                primaryJob.text?.trim() ?: ""
+            } else {
+                requestDurationMs = System.currentTimeMillis() - reqStartMs
+                logWarn("GeminiPerfDiagnostics", "Primary model ($PRIMARY_MODEL) timed out after ${requestDurationMs}ms. Failing over to fallback ($FALLBACK_MODEL)...")
+                wasFallback = true
+                modelUsed = FALLBACK_MODEL
+                val fallbackReqStartMs = System.currentTimeMillis()
+                val fallbackJob = withTimeoutOrNull(timeoutMs) {
+                    getModel(FALLBACK_MODEL).generateContent(prompt)
+                }
+                requestDurationMs += (System.currentTimeMillis() - fallbackReqStartMs)
+                fallbackJob?.text?.trim() ?: ""
+            }
         } catch (ePrimary: Exception) {
+            requestDurationMs = System.currentTimeMillis() - reqStartMs
             val category = classifyGeminiError(ePrimary)
-            logWarn(TAG, "Primary model ($PRIMARY_MODEL) failed: $category. Trying fallback ($FALLBACK_MODEL)...")
+            logWarn("GeminiPerfDiagnostics", "Primary model ($PRIMARY_MODEL) failed: $category after ${requestDurationMs}ms. Failing over to fallback ($FALLBACK_MODEL)...")
+            wasFallback = true
+            modelUsed = FALLBACK_MODEL
             try {
-                val fallbackResponse = getModel(FALLBACK_MODEL).generateContent(prompt)
-                fallbackResponse.text?.trim() ?: ""
+                val fallbackReqStartMs = System.currentTimeMillis()
+                val fallbackJob = withTimeoutOrNull(timeoutMs) {
+                    getModel(FALLBACK_MODEL).generateContent(prompt)
+                }
+                requestDurationMs += (System.currentTimeMillis() - fallbackReqStartMs)
+                fallbackJob?.text?.trim() ?: ""
             } catch (eFallback: Exception) {
+                requestDurationMs = System.currentTimeMillis() - reqStartMs
                 val fallbackCategory = classifyGeminiError(eFallback)
-                logError(TAG, "Gemini generation failed on both models: $fallbackCategory")
-                // Graceful, labelled template fallback
+                val totalMs = System.currentTimeMillis() - startTimeMs
+                logError(
+                    "GeminiPerfDiagnostics",
+                    "Gemini generation failed on both models: $fallbackCategory after ${totalMs}ms. Serving template fallback."
+                )
                 return@withContext ContentTemplateComposer.composePreview(input, profile, variationIndex)
             }
         }
 
         if (rawResponseText.isBlank()) {
-            logWarn(TAG, "Gemini returned blank text. Using template fallback.")
+            val totalMs = System.currentTimeMillis() - startTimeMs
+            logWarn(
+                "GeminiPerfDiagnostics",
+                "Gemini returned blank response after ${totalMs}ms. Serving template fallback."
+            )
             return@withContext ContentTemplateComposer.composePreview(input, profile, variationIndex)
         }
 
-        parseGeneratedOutput(rawResponseText, input, profile, variationIndex)
+        val parseStartMs = System.currentTimeMillis()
+        val draft = parseGeneratedOutput(rawResponseText, input, profile, variationIndex)
+        val parseDurationMs = System.currentTimeMillis() - parseStartMs
+        val totalMs = System.currentTimeMillis() - startTimeMs
+
+        logInfo(
+            "GeminiPerfDiagnostics",
+            "Generation completed: total=${totalMs}ms, promptPrep=${promptPrepMs}ms, networkReq=${requestDurationMs}ms, parse=${parseDurationMs}ms, modelUsed=$modelUsed, wasFallback=$wasFallback"
+        )
+
+        draft
     }
 
     /**
@@ -235,9 +302,9 @@ Objective: $objectiveInstruction
 Variation: #${variationIndex + 1}
 
 OUTPUT FORMAT:
-Output ONLY in this strict structured format without markdown code blocks:
+Output ONLY in this strict structured format without markdown code blocks, keeping the body under 120 words for instant readability:
 HEADLINE: [Engaging title/hook, max 8 words]
-BODY: [Full post caption text adapted for the platform]
+BODY: [Full post caption text adapted for the platform, under 120 words]
 HASHTAGS: [Space-separated hashtags, or NONE for Google Business]
 CTA: [Direct call to action like "Visit us today at $location", "Order online", "Call $phone"]
 VISUAL_PROMPT: [Creative photography or poster design concept description for graphic artists]
@@ -394,32 +461,50 @@ BG_COLOR: [A clean light background hex like #FDFBF7 or #FAF6F0 or #FFF8E1 or #F
 VISUAL_PROMPT: [Creative art direction describing background elements and motifs]
 """.trimIndent()
 
+        val startTimeMs = System.currentTimeMillis()
         val timeoutMs = 25_000L
+        var modelUsed = PRIMARY_MODEL
+        var wasFallback = false
+        var requestDurationMs = 0L
+
+        val reqStartMs = System.currentTimeMillis()
         val rawText = try {
-            logWarn(TAG, "Requesting poster concept from primary model ($PRIMARY_MODEL)...")
+            logInfo("GeminiPerfDiagnostics", "Requesting poster concept from primary model ($PRIMARY_MODEL)... timeout=${timeoutMs}ms")
             val primaryJob = withTimeoutOrNull(timeoutMs) {
                 getModel(PRIMARY_MODEL).generateContent(prompt)
             }
             if (primaryJob != null) {
+                requestDurationMs = System.currentTimeMillis() - reqStartMs
                 primaryJob.text?.trim() ?: ""
             } else {
-                logWarn(TAG, "Primary model ($PRIMARY_MODEL) timed out after ${timeoutMs}ms. Trying fallback ($FALLBACK_MODEL)...")
+                requestDurationMs = System.currentTimeMillis() - reqStartMs
+                logWarn("GeminiPerfDiagnostics", "Primary model ($PRIMARY_MODEL) timed out after ${requestDurationMs}ms. Trying fallback ($FALLBACK_MODEL)...")
+                wasFallback = true
+                modelUsed = FALLBACK_MODEL
+                val fallbackReqStartMs = System.currentTimeMillis()
                 val fallbackJob = withTimeoutOrNull(timeoutMs) {
                     getModel(FALLBACK_MODEL).generateContent(prompt)
                 }
+                requestDurationMs += (System.currentTimeMillis() - fallbackReqStartMs)
                 fallbackJob?.text?.trim() ?: ""
             }
         } catch (ePrimary: Exception) {
+            requestDurationMs = System.currentTimeMillis() - reqStartMs
             val primaryCat = classifyGeminiError(ePrimary)
-            logWarn(TAG, "Primary model failed: $primaryCat. Trying fallback ($FALLBACK_MODEL)...")
+            logWarn("GeminiPerfDiagnostics", "Primary model failed: $primaryCat. Trying fallback ($FALLBACK_MODEL)...")
+            wasFallback = true
+            modelUsed = FALLBACK_MODEL
             try {
+                val fallbackReqStartMs = System.currentTimeMillis()
                 val fallbackJob = withTimeoutOrNull(timeoutMs) {
                     getModel(FALLBACK_MODEL).generateContent(prompt)
                 }
+                requestDurationMs += (System.currentTimeMillis() - fallbackReqStartMs)
                 fallbackJob?.text?.trim() ?: ""
             } catch (eFallback: Exception) {
+                requestDurationMs += (System.currentTimeMillis() - reqStartMs)
                 val fallbackCat = classifyGeminiError(eFallback)
-                logError(TAG, "Gemini poster concept generation failed on both models: $fallbackCat")
+                logError("GeminiPerfDiagnostics", "Gemini poster concept generation failed on both models: $fallbackCat")
                 ""
             }
         }
@@ -449,7 +534,7 @@ VISUAL_PROMPT: [Creative art direction describing background elements and motifs
         var headline = "${bizName}: ${topic.take(24)}"
         var body = "Handcrafted with passion for our local neighborhood. Visit us today!"
         var cta = "Visit Us Today"
-        var offerBadge = "SPECIAL DEAL"
+        var offerBadge = ""
         var visualPrompt = "Artistic showcase of $topic for $bizName in warm authentic lighting"
         var template = when (profile.category) {
             BusinessCategory.CAFE_BAKERY -> PosterTemplate.CAFE_FOOD
@@ -471,8 +556,10 @@ VISUAL_PROMPT: [Creative art direction describing background elements and motifs
                     body = trimmed.substringAfter(":").trim()
                 trimmed.startsWith("CTA:", ignoreCase = true) ->
                     cta = trimmed.substringAfter(":").trim()
-                trimmed.startsWith("OFFER_BADGE:", ignoreCase = true) ->
-                    offerBadge = trimmed.substringAfter(":").trim().take(20).uppercase()
+                trimmed.startsWith("OFFER_BADGE:", ignoreCase = true) -> {
+                    val rawBadge = trimmed.substringAfter(":").trim().take(20).uppercase()
+                    offerBadge = if (rawBadge == "NONE" || rawBadge == "N/A" || rawBadge.isBlank()) "" else rawBadge
+                }
                 trimmed.startsWith("VISUAL_PROMPT:", ignoreCase = true) ->
                     visualPrompt = trimmed.substringAfter(":").trim()
                 trimmed.startsWith("TEMPLATE:", ignoreCase = true) -> {
@@ -493,6 +580,12 @@ VISUAL_PROMPT: [Creative art direction describing background elements and motifs
                 }
             }
         }
+
+        val totalMs = System.currentTimeMillis() - startTimeMs
+        logInfo(
+            "GeminiPerfDiagnostics",
+            "Poster concept generation completed: total=${totalMs}ms, networkReq=${requestDurationMs}ms, modelUsed=$modelUsed, wasFallback=$wasFallback"
+        )
 
         PosterDesignConfig(
             headline = headline,

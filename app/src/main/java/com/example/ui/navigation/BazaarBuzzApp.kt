@@ -313,6 +313,8 @@ fun BazaarBuzzApp(
                                 onLayoutEngineSelect = viewModel::updatePosterLayoutEngine,
                                 onPaletteSelect = viewModel::updatePosterPalette,
                                 onGenerateConcept = viewModel::generatePosterConcept,
+                                onApplySuggestedConcept = viewModel::applySuggestedPosterConcept,
+                                onDismissSuggestedConcept = viewModel::dismissSuggestedPosterConcept,
                                 onRerender = viewModel::renderPoster,
                                 onInitDefaults = { context ->
                                     viewModel.initPosterStudioDefaults(

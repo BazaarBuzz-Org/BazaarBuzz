@@ -275,13 +275,18 @@ object PosterRenderer {
         val contentTop = headerHeight + 28f
         val availableHeight = contentBottom - contentTop
 
-        val badgeText = config.offerBadgeText.ifBlank { "SPECIAL DEAL" }.uppercase()
-        val badgeHeight = 52f
-        val badgeMargin = 14f
-        val remainingForText = (availableHeight - (badgeHeight + badgeMargin * 2)).coerceAtLeast(120f)
+        val hasBadge = config.offerBadgeText.isNotBlank()
+        val badgeText = config.offerBadgeText.trim().uppercase()
+        val badgeHeight = if (hasBadge) 52f else 0f
+        val badgeMargin = if (hasBadge) 14f else 0f
+        val remainingForText = if (hasBadge) {
+            (availableHeight - (badgeHeight + badgeMargin * 2)).coerceAtLeast(120f)
+        } else {
+            availableHeight
+        }
 
         // Headline Fitting
-        val maxHeadlineHeight = remainingForText * 0.42f
+        val maxHeadlineHeight = remainingForText * (if (hasBadge) 0.42f else 0.46f)
         val headlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -304,21 +309,25 @@ object PosterRenderer {
             curY += headlineFit.lineHeight
         }
 
-        // Floating Offer Badge
-        val badgeTop = curY + 6f
-        val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 32f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
+        val cardTop = if (hasBadge) {
+            // Floating Offer Badge
+            val badgeTop = curY + 6f
+            val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 32f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val bWidth = (badgeTextPaint.measureText(badgeText) + 60f).coerceIn(240f, w - 160f)
+            val badgeRect = RectF((w - bWidth) / 2f, badgeTop, (w + bWidth) / 2f, badgeTop + badgeHeight)
+            canvas.drawRoundRect(badgeRect, 18f, 18f, tagPaint)
+            canvas.drawText(badgeText, badgeRect.centerX(), badgeRect.centerY() + 11f, badgeTextPaint)
+            badgeRect.bottom + 16f
+        } else {
+            curY + 12f
         }
-        val bWidth = (badgeTextPaint.measureText(badgeText) + 60f).coerceIn(280f, w - 160f)
-        val badgeRect = RectF((w - bWidth) / 2f, badgeTop, (w + bWidth) / 2f, badgeTop + badgeHeight)
-        canvas.drawRoundRect(badgeRect, 18f, 18f, tagPaint)
-        canvas.drawText(badgeText, badgeRect.centerX(), badgeRect.centerY() + 11f, badgeTextPaint)
 
         // Supporting Copy Card
-        val cardTop = badgeRect.bottom + 16f
         val cardMaxHeight = contentBottom - cardTop
         val cardPadV = 16f
         val cardPadH = 24f
@@ -460,16 +469,21 @@ object PosterRenderer {
         val availableHeight = contentBottom - contentTop
 
         // Offer Tag
-        val offerText = "[ ${config.offerBadgeText.ifBlank { "CURATED SPECIAL" }.uppercase()} ]"
-        val offerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
+        val hasBadge = config.offerBadgeText.isNotBlank()
+        val textZoneTop = if (hasBadge) {
+            val offerText = "[ ${config.offerBadgeText.trim().uppercase()} ]"
+            val offerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+                textSize = 30f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.LEFT
+            }
+            canvas.drawText(offerText, 80f, contentTop + 24f, offerPaint)
+            contentTop + 48f
+        } else {
+            contentTop + 10f
         }
-        canvas.drawText(offerText, 80f, contentTop + 24f, offerPaint)
 
-        val textZoneTop = contentTop + 48f
         val remainingHeight = (contentBottom - textZoneTop).coerceAtLeast(100f)
 
         // Headline Fitting
@@ -675,33 +689,38 @@ object PosterRenderer {
             category = profile.category
         )
 
-        // Emblem Ribbon Banner
-        val badgeText = config.offerBadgeText.ifBlank { "SIGNATURE SPECIAL" }.uppercase()
-        val ribbonTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 26f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val rWidth = (ribbonTextPaint.measureText(badgeText) + 50f).coerceIn(240f, w - 160f)
-        val ribbonRect = RectF((w - rWidth) / 2f, emblemCenterY + emblemRadius - 32f, (w + rWidth) / 2f, emblemCenterY + emblemRadius + 14f)
+        // Emblem Ribbon Banner (Only drawn if a promotional offer was provided)
+        val hasBadge = config.offerBadgeText.isNotBlank()
+        val contentTop = if (hasBadge) {
+            val badgeText = config.offerBadgeText.trim().uppercase()
+            val ribbonTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 26f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val rWidth = (ribbonTextPaint.measureText(badgeText) + 50f).coerceIn(240f, w - 160f)
+            val ribbonRect = RectF((w - rWidth) / 2f, emblemCenterY + emblemRadius - 32f, (w + rWidth) / 2f, emblemCenterY + emblemRadius + 14f)
 
-        val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryColor
-            style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonPaint)
+            val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryColor
+                style = Paint.Style.FILL
+            }
+            canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonPaint)
 
-        val ribbonBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
+            val ribbonBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+            }
+            canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonBorder)
+            canvas.drawText(badgeText, ribbonRect.centerX(), ribbonRect.centerY() + 9f, ribbonTextPaint)
+            ribbonRect.bottom + 16f
+        } else {
+            emblemCenterY + emblemRadius + 18f
         }
-        canvas.drawRoundRect(ribbonRect, 12f, 12f, ribbonBorder)
-        canvas.drawText(badgeText, ribbonRect.centerX(), ribbonRect.centerY() + 9f, ribbonTextPaint)
 
-        // 4. Content Zone (Strictly below emblem ribbon and above CTA)
-        val contentTop = ribbonRect.bottom + 16f
+        // 4. Content Zone (Strictly below emblem zone and above CTA)
         val availableHeight = contentBottom - contentTop
 
         // Headline Fitting

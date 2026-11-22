@@ -329,6 +329,10 @@ class BazaarBuzzViewModel(
     }
 
     fun generateContent(isRegenerate: Boolean = false) {
+        if (studioStatusFlow.value is StudioGenerationStatus.Generating) {
+            Log.w("BazaarBuzzViewModel", "Content generation already in progress. Ignoring duplicate call.")
+            return
+        }
         val currentInput = studioInputFlow.value
         if (currentInput.productDescription.trim().length < 4) {
             studioStatusFlow.value = StudioGenerationStatus.Error(
@@ -337,10 +341,10 @@ class BazaarBuzzViewModel(
             return
         }
 
-        viewModelScope.launch {
-            studioStatusFlow.value = StudioGenerationStatus.Generating
-            if (isRegenerate) variationCounter++ else variationCounter = 0
+        studioStatusFlow.value = StudioGenerationStatus.Generating
+        if (isRegenerate) variationCounter++ else variationCounter = 0
 
+        viewModelScope.launch {
             try {
                 val profile = uiState.value.businessProfile
                 val draft = geminiService.generateContent(
@@ -570,24 +574,11 @@ class BazaarBuzzViewModel(
                 )
                 posterStudioStateFlow.update { curr ->
                     curr.copy(
-                        headline = concept.headline,
-                        supportingText = concept.supportingText,
-                        callToAction = concept.callToAction,
-                        template = concept.template,
-                        layoutEngine = concept.layoutEngine,
-                        primaryColorHex = concept.primaryColorHex,
-                        accentColorHex = concept.accentColorHex,
-                        backgroundColorHex = concept.backgroundColorHex,
-                        offerBadgeText = concept.offerBadgeText,
-                        visualPrompt = concept.visualPrompt,
-                        isAiCustomTheme = true,
-                        aiThemeName = "AI Palette (${concept.template.displayName})",
+                        suggestedConcept = concept,
                         isGeneratingConcept = false,
-                        statusMessage = "AI Concept generated successfully!"
+                        statusMessage = "AI Concept suggestion ready. Review below before applying."
                     )
                 }
-                // Auto re-render canvas with new concept & colors
-                renderPoster(context)
             } catch (e: Exception) {
                 Log.e("BazaarBuzzViewModel", "Error generating poster concept: ${e.message}", e)
                 posterStudioStateFlow.update { curr ->
@@ -597,6 +588,38 @@ class BazaarBuzzViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun applySuggestedPosterConcept(context: Context) {
+        val concept = posterStudioStateFlow.value.suggestedConcept ?: return
+        posterStudioStateFlow.update { curr ->
+            curr.copy(
+                headline = concept.headline,
+                supportingText = concept.supportingText,
+                callToAction = concept.callToAction,
+                template = concept.template,
+                layoutEngine = concept.layoutEngine,
+                primaryColorHex = concept.primaryColorHex,
+                accentColorHex = concept.accentColorHex,
+                backgroundColorHex = concept.backgroundColorHex,
+                offerBadgeText = concept.offerBadgeText,
+                visualPrompt = concept.visualPrompt,
+                isAiCustomTheme = true,
+                aiThemeName = "AI Palette (${concept.template.displayName})",
+                suggestedConcept = null,
+                statusMessage = "AI Concept applied to poster!"
+            )
+        }
+        renderPoster(context)
+    }
+
+    fun dismissSuggestedPosterConcept() {
+        posterStudioStateFlow.update { curr ->
+            curr.copy(
+                suggestedConcept = null,
+                statusMessage = "AI Concept dismissed. Current edits preserved."
+            )
         }
     }
 

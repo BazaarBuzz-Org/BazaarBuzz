@@ -202,4 +202,100 @@ class PosterStudioReliabilityTest {
             assertEquals("New Special", viewModel.posterStudioState.value.topic)
         }
     }
+
+    @Test
+    fun `re-rendering poster redraws canvas without modifying user edits or calling Gemini`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updatePosterHeadline("User Custom Headline")
+        viewModel.updatePosterSupportingText("User custom supporting text details.")
+        viewModel.updatePosterCallToAction("User Custom CTA")
+        viewModel.updatePosterOfferBadge("25% OFF")
+
+        viewModel.renderPoster(context)
+        // Await IO dispatch completion
+        var attempts = 0
+        while (attempts < 100 && (viewModel.posterStudioState.value.isRenderingPoster || viewModel.posterStudioState.value.renderedPosterFile == null)) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        val state = viewModel.posterStudioState.value
+        assertEquals("User Custom Headline", state.headline)
+        assertEquals("User custom supporting text details.", state.supportingText)
+        assertEquals("User Custom CTA", state.callToAction)
+        assertEquals("25% OFF", state.offerBadgeText)
+        assertNotNull("Rendered poster file should exist after renderPoster", state.renderedPosterFile)
+        assertTrue(state.renderedPosterFile!!.exists())
+    }
+
+    @Test
+    fun `generatePosterConcept preserves user edits and populates suggestedConcept for review`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updatePosterHeadline("My Handcrafted Headline")
+        viewModel.updatePosterSupportingText("My custom supporting copy.")
+        viewModel.updatePosterOfferBadge("BOGO DEAL")
+
+        // Trigger AI concept generation
+        viewModel.generatePosterConcept("Special Cold Brew", context)
+        var attempts = 0
+        while (attempts < 100 && viewModel.posterStudioState.value.isGeneratingConcept) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        val stateAfterGen = viewModel.posterStudioState.value
+        // User's active fields must NOT have been clobbered
+        assertEquals("My Handcrafted Headline", stateAfterGen.headline)
+        assertEquals("My custom supporting copy.", stateAfterGen.supportingText)
+        assertEquals("BOGO DEAL", stateAfterGen.offerBadgeText)
+
+        // Suggestion must be stored in suggestedConcept for user review
+        assertNotNull("Suggested concept should be available for review", stateAfterGen.suggestedConcept)
+
+        // Dismissing discards suggestion and preserves edits
+        viewModel.dismissSuggestedPosterConcept()
+        assertEquals(null, viewModel.posterStudioState.value.suggestedConcept)
+        assertEquals("My Handcrafted Headline", viewModel.posterStudioState.value.headline)
+    }
+
+    @Test
+    fun `applySuggestedPosterConcept updates poster fields and renders new concept`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updatePosterHeadline("Old Headline")
+        viewModel.generatePosterConcept("Special Cold Brew", context)
+        var attempts = 0
+        while (attempts < 100 && viewModel.posterStudioState.value.isGeneratingConcept) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        val concept = viewModel.posterStudioState.value.suggestedConcept
+        assertNotNull("Suggested concept must be ready before apply", concept)
+
+        viewModel.applySuggestedPosterConcept(context)
+        attempts = 0
+        while (attempts < 100 && (viewModel.posterStudioState.value.isRenderingPoster || viewModel.posterStudioState.value.suggestedConcept != null)) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        val stateAfterApply = viewModel.posterStudioState.value
+        assertEquals(concept!!.headline, stateAfterApply.headline)
+        assertEquals(null, stateAfterApply.suggestedConcept)
+        assertTrue(stateAfterApply.isAiCustomTheme)
+    }
 }
