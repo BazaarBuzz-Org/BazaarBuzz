@@ -244,9 +244,10 @@ class PosterStudioReliabilityTest {
         // Trigger AI concept generation
         viewModel.generatePosterConcept("Special Cold Brew", context)
         var attempts = 0
-        while (attempts < 100 && viewModel.posterStudioState.value.isGeneratingConcept) {
+        while (attempts < 500 && viewModel.posterStudioState.value.isGeneratingConcept) {
             Thread.sleep(50)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceTimeBy(1000)
             testDispatcher.scheduler.advanceUntilIdle()
             attempts++
         }
@@ -274,9 +275,10 @@ class PosterStudioReliabilityTest {
         viewModel.updatePosterHeadline("Old Headline")
         viewModel.generatePosterConcept("Special Cold Brew", context)
         var attempts = 0
-        while (attempts < 100 && viewModel.posterStudioState.value.isGeneratingConcept) {
+        while (attempts < 500 && viewModel.posterStudioState.value.isGeneratingConcept) {
             Thread.sleep(50)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceTimeBy(1000)
             testDispatcher.scheduler.advanceUntilIdle()
             attempts++
         }
@@ -297,5 +299,103 @@ class PosterStudioReliabilityTest {
         assertEquals(concept!!.headline, stateAfterApply.headline)
         assertEquals(null, stateAfterApply.suggestedConcept)
         assertTrue(stateAfterApply.isAiCustomTheme)
+    }
+
+    @Test
+    fun `initPosterStudioDefaults preserves imported draft fields and custom template`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val sampleDraft = GeneratedContentDraft(
+            id = "draft-preserve-1",
+            title = "Imported Headline Never Overwritten",
+            caption = "Preserve this exact custom draft copy.",
+            hashtags = "#CustomCopy",
+            callToAction = "Claim Deal Now",
+            platform = SocialPlatform.INSTAGRAM,
+            contentType = ContentType.PROMOTIONAL_POST,
+            variationIndex = 0,
+            isPreviewTemplate = false,
+            visualPrompt = "Handcrafted warm cafe illustration"
+        )
+
+        viewModel.preparePosterFromDraft(sampleDraft)
+        viewModel.updatePosterTemplate(PosterTemplate.MINIMAL_MODERN, context)
+        viewModel.updatePosterPalette("#111111", "#222222", "#333333", true, context)
+
+        // Entering Poster Studio triggers initPosterStudioDefaults
+        viewModel.initPosterStudioDefaults(sampleCafeProfile, "Some Default Topic", context)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.posterStudioState.value
+        assertEquals("Imported Headline Never Overwritten", state.headline)
+        assertEquals(PosterTemplate.MINIMAL_MODERN, state.template)
+        assertEquals("#111111", state.primaryColorHex)
+        assertEquals("#222222", state.accentColorHex)
+        assertEquals("#333333", state.backgroundColorHex)
+    }
+
+    @Test
+    fun `duplicate generatePosterConcept calls prevent concurrent duplicate requests`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.generatePosterConcept("Special Cold Brew", context)
+        assertTrue(viewModel.posterStudioState.value.isGeneratingConcept)
+
+        // Attempt second generation while first is in flight
+        viewModel.generatePosterConcept("Another Topic", context)
+        assertEquals(
+            "AI Poster concept generation in progress. Please wait...",
+            viewModel.posterStudioState.value.statusMessage
+        )
+
+        // Allow first generation to settle
+        var attempts = 0
+        while (attempts < 500 && viewModel.posterStudioState.value.isGeneratingConcept) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceTimeBy(1000)
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        assertFalse(viewModel.posterStudioState.value.isGeneratingConcept)
+    }
+
+    @Test
+    fun `content generation cancellation restores safe UI state and permits subsequent generation`() = runBlocking {
+        repository.saveBusinessProfile(sampleCafeProfile)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.updateStudioProductDescription("Specialty cold brew roast")
+        assertEquals(com.example.ui.viewmodel.StudioGenerationStatus.Idle, viewModel.studioStatus.value)
+
+        // Trigger generation
+        viewModel.generateContent()
+        assertEquals(com.example.ui.viewmodel.StudioGenerationStatus.Generating, viewModel.studioStatus.value)
+
+        // Cancel the active generation job
+        viewModel.cancelContentGeneration()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // Cancellation must restore state to Idle, not permanently left in Generating
+        assertEquals(com.example.ui.viewmodel.StudioGenerationStatus.Idle, viewModel.studioStatus.value)
+
+        // Verify that a subsequent generation can run cleanly without being blocked
+        viewModel.generateContent()
+        assertEquals(com.example.ui.viewmodel.StudioGenerationStatus.Generating, viewModel.studioStatus.value)
+
+        // Allow subsequent generation to settle
+        var attempts = 0
+        while (attempts < 500 && viewModel.studioStatus.value is com.example.ui.viewmodel.StudioGenerationStatus.Generating) {
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            testDispatcher.scheduler.advanceTimeBy(1000)
+            testDispatcher.scheduler.advanceUntilIdle()
+            attempts++
+        }
+
+        assertTrue(viewModel.studioStatus.value is com.example.ui.viewmodel.StudioGenerationStatus.Ready)
     }
 }

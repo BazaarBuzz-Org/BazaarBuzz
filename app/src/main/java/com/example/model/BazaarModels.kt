@@ -210,7 +210,8 @@ data class PosterDesignConfig(
     val backgroundColorHex: String = "#F9F6F0",
     val visualPrompt: String = "",
     val offerBadgeText: String = "",
-    val localImagePath: String? = null
+    val localImagePath: String? = null,
+    val isTemplateFallback: Boolean = false
 )
 
 data class PosterStudioUiState(

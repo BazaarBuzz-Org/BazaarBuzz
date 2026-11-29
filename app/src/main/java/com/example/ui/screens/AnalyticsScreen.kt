@@ -208,7 +208,7 @@ fun AnalyticsScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     BackendNoticeBanner(
                         title = "External Social Projections (Demonstration Only)",
-                        description = "BazaarBuzz does not invent live social media metrics. The charts below are sample demonstration previews showing how connected platform insights will look once external social APIs and Firestore are integrated."
+                        description = "External platform insights are demonstration previews. Live social media analytics require integration with the respective platform APIs."
                     )
                 }
 

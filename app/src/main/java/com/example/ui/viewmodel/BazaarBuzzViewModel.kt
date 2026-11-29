@@ -36,7 +36,9 @@ import com.example.model.PosterTemplate
 import com.example.model.PresenceScoreReport
 import com.example.model.SocialPlatform
 import com.example.model.UserAccount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -108,8 +110,11 @@ class BazaarBuzzViewModel(
     )
     private val snackbarFlow = MutableStateFlow<String?>(null)
     private var variationCounter = 0
+    private var contentGenerationJob: Job? = null
+    private var posterConceptJob: Job? = null
 
     val posterStudioState: StateFlow<PosterStudioUiState> = posterStudioStateFlow
+    val studioStatus: StateFlow<StudioGenerationStatus> = studioStatusFlow
 
     private data class CoreRepoState(
         val account: UserAccount,
@@ -329,8 +334,9 @@ class BazaarBuzzViewModel(
     }
 
     fun generateContent(isRegenerate: Boolean = false) {
-        if (studioStatusFlow.value is StudioGenerationStatus.Generating) {
+        if (contentGenerationJob?.isActive == true || studioStatusFlow.value is StudioGenerationStatus.Generating) {
             Log.w("BazaarBuzzViewModel", "Content generation already in progress. Ignoring duplicate call.")
+            showMessage("Content generation in progress. Please wait...")
             return
         }
         val currentInput = studioInputFlow.value
@@ -341,10 +347,11 @@ class BazaarBuzzViewModel(
             return
         }
 
+        val previousStatus = studioStatusFlow.value
         studioStatusFlow.value = StudioGenerationStatus.Generating
         if (isRegenerate) variationCounter++ else variationCounter = 0
 
-        viewModelScope.launch {
+        contentGenerationJob = viewModelScope.launch {
             try {
                 val profile = uiState.value.businessProfile
                 val draft = geminiService.generateContent(
@@ -361,6 +368,15 @@ class BazaarBuzzViewModel(
                     showMessage("Gemini unavailable — template draft shown.")
                 }
                 studioStatusFlow.value = StudioGenerationStatus.Ready(finalDraft)
+            } catch (e: CancellationException) {
+                Log.i("BazaarBuzzViewModel", "Content generation was cancelled")
+                val safeStatus = if (previousStatus is StudioGenerationStatus.Ready) {
+                    previousStatus
+                } else {
+                    StudioGenerationStatus.Idle
+                }
+                studioStatusFlow.value = safeStatus
+                throw e
             } catch (_: Exception) {
                 val fallbackDraft = ContentTemplateComposer.composePreview(
                     input = currentInput,
@@ -375,7 +391,27 @@ class BazaarBuzzViewModel(
                 showMessage("Gemini unavailable — template draft shown.")
                 studioStatusFlow.value = StudioGenerationStatus.Ready(finalDraft)
             }
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    if (studioStatusFlow.value is StudioGenerationStatus.Generating) {
+                        val safeStatus = if (previousStatus is StudioGenerationStatus.Ready) {
+                            previousStatus
+                        } else {
+                            StudioGenerationStatus.Idle
+                        }
+                        studioStatusFlow.value = safeStatus
+                    }
+                }
+                if (contentGenerationJob === job) {
+                    contentGenerationJob = null
+                }
+            }
         }
+    }
+
+    fun cancelContentGeneration() {
+        contentGenerationJob?.cancel()
     }
 
     fun generatePreviewContent(isRegenerate: Boolean = false) = generateContent(isRegenerate)
@@ -430,8 +466,14 @@ class BazaarBuzzViewModel(
 
     fun initPosterStudioDefaults(profile: BusinessProfile, initialTopic: String, context: Context) {
         val current = posterStudioStateFlow.value
-        if (current.headline.isNotBlank() && current.renderedPosterFile != null) {
-            // Already initialized, avoid re-rendering unless empty
+        if (current.renderedPosterFile != null) {
+            // Already initialized and rendered, avoid re-rendering
+            return
+        }
+        if (current.headline.isNotBlank() || current.topic.isNotBlank()) {
+            // Content already present (e.g. imported draft from Content Studio or customized state)
+            // Preserve imported/customized fields, template, layout engine, and color palette!
+            renderPoster(context)
             return
         }
         val defaultTemplate = when (profile.category) {
@@ -549,8 +591,9 @@ class BazaarBuzzViewModel(
     }
 
     fun generatePosterConcept(topic: String, context: Context) {
-        if (posterStudioStateFlow.value.isGeneratingConcept) {
+        if (posterConceptJob?.isActive == true || posterStudioStateFlow.value.isGeneratingConcept) {
             Log.w("BazaarBuzzViewModel", "Poster concept generation already in progress. Ignoring duplicate call.")
+            posterStudioStateFlow.update { it.copy(statusMessage = "AI Poster concept generation in progress. Please wait...") }
             return
         }
         val current = posterStudioStateFlow.value
@@ -565,20 +608,31 @@ class BazaarBuzzViewModel(
             )
         }
 
-        viewModelScope.launch {
+        posterConceptJob = viewModelScope.launch {
             try {
                 val concept = geminiService.generatePosterConcept(
                     topic = effectiveTopic,
                     profile = profile,
                     preferredFormat = posterStudioStateFlow.value.format
                 )
+                val statusMsg = if (concept.isTemplateFallback) {
+                    "Template suggestion ready (Gemini offline). Review below."
+                } else {
+                    "AI Concept suggestion ready. Review below before applying."
+                }
                 posterStudioStateFlow.update { curr ->
                     curr.copy(
                         suggestedConcept = concept,
                         isGeneratingConcept = false,
-                        statusMessage = "AI Concept suggestion ready. Review below before applying."
+                        statusMessage = statusMsg
                     )
                 }
+            } catch (e: CancellationException) {
+                Log.i("BazaarBuzzViewModel", "Poster concept generation was cancelled")
+                posterStudioStateFlow.update { curr ->
+                    curr.copy(isGeneratingConcept = false)
+                }
+                throw e
             } catch (e: Exception) {
                 Log.e("BazaarBuzzViewModel", "Error generating poster concept: ${e.message}", e)
                 posterStudioStateFlow.update { curr ->
@@ -593,6 +647,16 @@ class BazaarBuzzViewModel(
 
     fun applySuggestedPosterConcept(context: Context) {
         val concept = posterStudioStateFlow.value.suggestedConcept ?: return
+        val appliedStatus = if (concept.isTemplateFallback) {
+            "Template suggestion applied to poster!"
+        } else {
+            "AI Concept applied to poster!"
+        }
+        val themeName = if (concept.isTemplateFallback) {
+            "Template Palette (${concept.template.displayName})"
+        } else {
+            "AI Palette (${concept.template.displayName})"
+        }
         posterStudioStateFlow.update { curr ->
             curr.copy(
                 headline = concept.headline,
@@ -606,9 +670,9 @@ class BazaarBuzzViewModel(
                 offerBadgeText = concept.offerBadgeText,
                 visualPrompt = concept.visualPrompt,
                 isAiCustomTheme = true,
-                aiThemeName = "AI Palette (${concept.template.displayName})",
+                aiThemeName = themeName,
                 suggestedConcept = null,
-                statusMessage = "AI Concept applied to poster!"
+                statusMessage = appliedStatus
             )
         }
         renderPoster(context)

@@ -378,20 +378,33 @@ fun PosterStudioScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        // Review card for suggested AI concept (allows user to review before applying)
+                        // Review card for suggested concept (honestly distinguishes Gemini AI from offline fallback)
                         if (state.suggestedConcept != null) {
                             val concept = state.suggestedConcept
+                            val isOffline = concept.isTemplateFallback
                             Spacer(modifier = Modifier.height(14.dp))
                             BazaarCard(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                borderColor = BazaarYellow
+                                containerColor = if (isOffline) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                },
+                                borderColor = if (isOffline) MaterialTheme.colorScheme.outline else BazaarYellow
                             ) {
                                 Text(
-                                    text = "Gemini Poster Concept Suggestion",
+                                    text = if (isOffline) "Template Suggestion (Offline)" else "Gemini Poster Concept Suggestion",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                if (isOffline) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Gemini was unreachable. You can review or apply this offline layout template.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "Headline: ${concept.headline}",
@@ -428,7 +441,7 @@ fun PosterStudioScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     PrimaryActionButton(
-                                        text = "Apply AI Concept to Poster",
+                                        text = if (isOffline) "Apply Template to Poster" else "Apply AI Concept to Poster",
                                         icon = Icons.Filled.Check,
                                         testTag = "poster_apply_concept_button",
                                         onClick = { onApplySuggestedConcept(context) },

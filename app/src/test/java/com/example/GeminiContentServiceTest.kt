@@ -282,4 +282,62 @@ VISUAL_PROMPT: Fresh cup of chai
         assertEquals(defaultColor, service.sanitizeHexColor("", defaultColor))
         assertEquals(defaultColor, service.sanitizeHexColor("   ", defaultColor))
     }
+
+    @Test
+    fun `parsePosterConceptOutput handles blank response and sets isTemplateFallback true`() {
+        val config = service.parsePosterConceptOutput(
+            rawText = "",
+            topic = "Weekend Special",
+            profile = testProfile
+        )
+        assertTrue("Blank response must be marked as template fallback", config.isTemplateFallback)
+        assertTrue("Headline must have default value", config.headline.isNotBlank())
+        assertTrue("Supporting text must have default value", config.supportingText.isNotBlank())
+    }
+
+    @Test
+    fun `parsePosterConceptOutput handles malformed nonblank response and sets isTemplateFallback true`() {
+        val malformedText = """
+            Sorry, as an AI language model I cannot assist with that request.
+            503 Service Unavailable or unexpected response text.
+        """.trimIndent()
+
+        val config = service.parsePosterConceptOutput(
+            rawText = malformedText,
+            topic = "Weekend Special",
+            profile = testProfile
+        )
+        assertTrue("Malformed unstructured response must be marked as template fallback", config.isTemplateFallback)
+        assertTrue("Headline must fall back to local default", config.headline.contains("Deccan Chai"))
+    }
+
+    @Test
+    fun `parsePosterConceptOutput parses valid structured response and sets isTemplateFallback false`() {
+        val validText = """
+            HEADLINE: Sip the Authentic Irani Chai
+            BODY: Brewed with fresh spices and served with crispy Osmania biscuits daily.
+            CTA: Visit Today
+            OFFER_BADGE: SPECIAL COMBO
+            TEMPLATE: CAFE_FOOD
+            PRIMARY_COLOR: #3E2723
+            ACCENT_COLOR: #D4A373
+            BG_COLOR: #FAF6F0
+            VISUAL_PROMPT: Steaming glass of amber chai on a rustic cafe counter
+        """.trimIndent()
+
+        val config = service.parsePosterConceptOutput(
+            rawText = validText,
+            topic = "Authentic Irani Chai",
+            profile = testProfile
+        )
+        assertFalse("Valid structured response must NOT be marked as template fallback", config.isTemplateFallback)
+        assertEquals("Sip the Authentic Irani Chai", config.headline)
+        assertEquals("Brewed with fresh spices and served with crispy Osmania biscuits daily.", config.supportingText)
+        assertEquals("Visit Today", config.callToAction)
+        assertEquals("SPECIAL COMBO", config.offerBadgeText)
+        assertEquals(com.example.model.PosterTemplate.CAFE_FOOD, config.template)
+        assertEquals("#3E2723", config.primaryColorHex)
+        assertEquals("#D4A373", config.accentColorHex)
+        assertEquals("#FAF6F0", config.backgroundColorHex)
+    }
 }

@@ -128,8 +128,8 @@ fun LoginScreen(
             }
 
             BackendNoticeBanner(
-                title = "Phase 1 Local Preview Auth",
-                description = "Firebase Authentication is prepared for Phase 2. Signing in now opens your local workspace preview."
+                title = "Secure Cloud Authentication",
+                description = "Sign in to securely access your BazaarBuzz workspace and synchronize your business profile and marketing content."
             )
 
             BazaarCard {
@@ -285,8 +285,8 @@ fun RegisterScreen(
             }
 
             BackendNoticeBanner(
-                title = "Local Registration Flow",
-                description = "Your registration routes directly into Business Onboarding locally. Cloud account sync arrives in Phase 2."
+                title = "Secure Cloud Registration",
+                description = "Create an account to securely access your BazaarBuzz workspace and synchronize your business profile and marketing content."
             )
 
             BazaarCard {
